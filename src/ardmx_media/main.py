@@ -5,6 +5,8 @@ import logging
 import os
 import time
 
+import serial
+
 from .config import llegir_config, adreca_dmx
 from .dmx import LectorDMX, obrir_port
 
@@ -14,6 +16,20 @@ INTERVAL_ESTAT = 10
 def canals(trama, base, n=6):
     """Retorna els 6 canals ocupats pel dispositiu."""
     return [trama[index] if index < len(trama) else 0 for index in range(base, base + n)]
+
+
+def lectura_segura(port_serie, obrir=obrir_port):
+    """Llegeix sense deixar que una lectura temporal de la UART mati el servei."""
+    try:
+        return port_serie, port_serie.read(1024)
+    except serial.SerialException as error:
+        logging.warning("Lectura UART temporal: %s; intento reobrir el port", error)
+        try:
+            port_serie.close()
+        except Exception:
+            pass
+        time.sleep(1)
+        return obrir(), b""
 
 
 def bucle(principal=None):
@@ -40,7 +56,7 @@ def bucle(principal=None):
                     logging.info("Adreça DMX canviada en calent: %d", base)
                 ult_config = ara
 
-            dades = port.read(1024)
+            port, dades = lectura_segura(port)
             if dades:
                 for trama in lector.alimenta(dades):
                     vals = canals(trama, base)
