@@ -1,0 +1,15 @@
+[Unit]
+Description=ARDMX Media DMX receiver
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ardmx-media
+Environment=PYTHONPATH=/opt/ardmx-media/src
+ExecStart=/usr/bin/python3 -u -m ardmx_media.main
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Lectura i descodificació de trames DMX512 per UART."""
+
+import serial
+
+PORT = "/dev/serial0"
+TCGETS2 = 0x802C542A
+TCSETS2 = 0x402C542B
+FMT_TERMIOS2 = "IIIIB19sII"
+
+
+def obrir_port(port=PORT):
+    """Obre la UART i activa PARMRK/INPCK sense alterar el baud configurat."""
+    import fcntl
+    import struct
+    import termios
+
+    port_serie = serial.Serial(
+        port,
+        250000,
+        bytesize=serial.EIGHTBITS,
+        parity=serial.PARITY_NONE,
+        stopbits=serial.STOPBITS_TWO,
+        timeout=0.05,
+    )
+    fd = port_serie.fileno()
+    buf = bytearray(struct.calcsize(FMT_TERMIOS2))
+    fcntl.ioctl(fd, TCGETS2, buf)
+    iflag, oflag, cflag, lflag, line, cc, isp, osp = struct.unpack(FMT_TERMIOS2, buf)
+    iflag &= ~(
+        termios.IGNBRK
+        | termios.BRKINT
+        | termios.IGNPAR
+        | termios.ISTRIP
+        | termios.IXON
+        | termios.IXOFF
+        | termios.INLCR
+        | termios.ICRNL
+        | termios.IGNCR
+    )
+    iflag |= termios.PARMRK | termios.INPCK
+    fcntl.ioctl(
+        fd,
+        TCSETS2,
+        struct.pack(FMT_TERMIOS2, iflag, oflag, cflag, lflag, line, cc, isp, osp),
+    )
+    port_serie.reset_input_buffer()
+    return port_serie
+
+
+class LectorDMX:
+    """Descodifica bytes marcats per Linux en trames DMX completes."""
+
+    def __init__(self):
+        self.trama = bytearray()
+        self.dins = False
+        self.esc = 0
+        self.reset_comptadors()
+
+    def reset_comptadors(self):
+        self.n_bytes = 0
+        self.n_breaks = 0
+        self.n_errors = 0
+        self.n_trames = 0
+        self.n_descartades = 0
+        self.ultim_start = None
+
+    def alimenta(self, dades):
+        """Processa bytes i retorna les trames completes lliurades."""
+        sortida = []
+        self.n_bytes += len(dades)
+        for byte in dades:
+            if self.esc == 1:
+                if byte == 0xFF:
+                    self.esc = 0
+                    self._afegeix(0xFF)
+                elif byte == 0x00:
+                    self.esc = 2
+                else:
+                    self.esc = 0
+                continue
+
+            if self.esc == 2:
+                self.esc = 0
+                if byte == 0x00:
+                    self.n_breaks += 1
+                    if self.dins and len(self.trama) > 1:
+                        self.ultim_start = self.trama[0]
+                        if self.trama[0] == 0x00:
+                            sortida.append(bytes(self.trama))
+                            self.n_trames += 1
+                        else:
+                            self.n_descartades += 1
+                    self.trama = bytearray()
+                    self.dins = True
+                else:
+                    self.n_errors += 1
+                    self.dins = False
+                continue
+
+            if byte == 0xFF:
+                self.esc = 1
+                continue
+
+            self._afegeix(byte)
+        return sortida
+
+    def _afegeix(self, byte):
+        if self.dins:
+            self.trama.append(byte)
+            if len(self.trama) > 513:
+                self.n_descartades += 1
+                self.dins = False
+
+
+def trames(port_serie):
+    lector = LectorDMX()
+    while True:
+        for trama in lector.alimenta(port_serie.read(1024)):
+            yield trama

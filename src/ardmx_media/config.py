@@ -1,0 +1,71 @@
+"""Configuració de l'ARDMX Media amb valors per defecte i desament atòmic."""
+
+import configparser
+import logging
+import os
+import tempfile
+
+RUTA_CONFIG = "/etc/ardmx-media/config.ini"
+
+VALORS_PER_DEFECTE = {
+    "dmx": {"adreca": "1"},
+    "so": {"sortida": "hdmi"},
+    "general": {"carpeta": "/srv/ardmx-media"},
+}
+
+
+def _configuracio_per_defecte():
+    config = configparser.ConfigParser()
+    config.read_dict(VALORS_PER_DEFECTE)
+    return config
+
+
+def llegir_config(ruta=RUTA_CONFIG):
+    config = _configuracio_per_defecte()
+    if not os.path.exists(ruta):
+        logging.warning("No existeix %s; faig servir els valors per defecte", ruta)
+        return config
+
+    try:
+        llegit = configparser.ConfigParser()
+        with open(ruta, "r", encoding="utf-8") as fitxer:
+            llegit.read_file(fitxer)
+
+        adreca = llegit.getint("dmx", "adreca", fallback=1)
+        sortida = llegit.get("so", "sortida", fallback="hdmi").strip().lower()
+        carpeta = llegit.get("general", "carpeta", fallback="/srv/ardmx-media").strip()
+
+        if not 1 <= adreca <= 507:
+            raise ValueError("adreça DMX fora de rang")
+        if sortida not in ("i2s", "hdmi"):
+            raise ValueError("sortida ha de ser i2s o hdmi")
+
+        config = _configuracio_per_defecte()
+        config.set("dmx", "adreca", str(adreca))
+        config.set("so", "sortida", sortida)
+        config.set("general", "carpeta", carpeta)
+        return config
+    except (configparser.Error, OSError, ValueError) as error:
+        logging.error("Configuració no vàlida a %s: %s; faig servir valors per defecte", ruta, error)
+        return _configuracio_per_defecte()
+
+
+def adreca_dmx(config):
+    return config.getint("dmx", "adreca")
+
+
+def guardar_config(config, ruta=RUTA_CONFIG):
+    carpeta = os.path.dirname(ruta)
+    os.makedirs(carpeta, exist_ok=True)
+
+    fd, ruta_temporal = tempfile.mkstemp(prefix=".config.ini.", dir=carpeta)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fitxer:
+            config.write(fitxer)
+            fitxer.flush()
+            os.fsync(fitxer.fileno())
+        os.replace(ruta_temporal, ruta)
+    except Exception:
+        if os.path.exists(ruta_temporal):
+            os.unlink(ruta_temporal)
+        raise
