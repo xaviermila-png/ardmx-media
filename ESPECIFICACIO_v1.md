@@ -65,6 +65,9 @@ sortida = i2s         ; i2s (DAC PCM5102A) o hdmi
 
 [general]
 carpeta = /srv/ardmx-media
+
+[pantalla]
+carta_sense_dmx = 5   ; segons sense DMX abans de mostrar la carta d'ajust (0 = mai)
 ```
 
 Si el fitxer té un error, el programa ha d'arrencar igualment amb els valors per defecte i anotar-ho al registre. No ha de quedar mai la pantalla sense control.
@@ -97,17 +100,39 @@ El mòdul ocupa **6 canals** a partir de l'adreça base:
 - **Canvi de clip amb fos:** amb el canal de fos > 0, fa un fos a negre (imatge i so) del clip actual i un fos d'entrada del nou, cadascun amb la meitat de la durada. No cal fos encadenat entre dos vídeos: la Zero 2W no en té prou potència.
 - **Brillantor:** 0 ha de ser **negre pur** i 255 la imatge sense tocar. Ha de ser fluid, sense batzegades i sense carregar massa la CPU. Tria tu el mètode (propietats de l'mpv, filtre, capa superposada...) i explica'm per què l'has triat.
 - **Efectes:** sonen **per sobre** del clip, sense aturar-lo. Un efecte es dispara quan el canal passa a un valor diferent de 0, o canvia a un altre valor diferent de 0. Si torna al mateix valor sense passar per 0, no es repeteix. Si arriba un efecte nou mentre en sona un altre, el nou substitueix l'anterior.
-- **Sense DMX:** si deixen d'arribar trames, es manté l'últim estat (clip, mode, brillantor, volum). Quan tornen, s'obeeix de nou.
-- **A l'arrencada**, abans de rebre DMX: pantalla negra i silenci.
+- **Sense DMX:** si deixen d'arribar trames, es manté l'últim estat (clip, mode, brillantor, volum) durant els segons de `carta_sense_dmx` (5 per defecte). Si passat aquest temps encara no arriba DMX, es mostra la **carta d'ajust** amb el missatge "sense senyal DMX" i silenci. Quan el DMX torna, s'obeeix de nou immediatament. Amb `carta_sense_dmx = 0` no es mostra mai la carta i es manté l'últim estat indefinidament.
+- **A l'arrencada**, fins que arriba la primera trama DMX: **carta d'ajust** i silenci.
 
 ## 6. Pantalla i so
 
 ### Pantalla negra
 
-Ara, amb el canal 1 a 0, la pantalla queda **blava**. Ha de ser **negra pura** en tots els casos: arrencada, clip 0, stop, final d'un clip, fitxer d'àudio sol i entre clips. Mai s'ha de veure:
+El prototip mostra una pantalla blava quan el canal 1 és 0. Ara es distingeix entre dos estats:
+
+- **Negre pur** quan arriba DMX i no s'ha de veure res: clip 0, stop, final d'un clip, fitxer d'àudio sol i entre clips. Durant l'espectacle, qualsevol altra cosa es veuria al fons del pessebre.
+- **Carta d'ajust** quan no hi ha DMX: a l'arrencada fins a la primera trama, després de `carta_sense_dmx` segons sense senyal, i amb l'ordre "identifica't" (secció 8).
+
+En cap cas s'ha de veure:
 - text de la consola, ni el cursor;
 - el logo o els missatges de l'mpv;
 - l'escriptori o la pantalla d'arrencada de la Raspberry.
+
+### Carta d'ajust
+
+Serveix per saber, en muntar el pessebre, que el mòdul està en marxa i com està configurat. La genera el programa (no és una imatge fixa), de manera que les dades són sempre les actuals:
+
+- nom i versió: "ARDMX Media 1.0.0";
+- adreça DMX i canals que ocupa (per exemple "Adreça 487 · canals 487–492");
+- estat del DMX: "Sense senyal DMX" o "Rebent DMX · 40 trames/s";
+- adreça IP i nom de xarxa (per poder-hi entrar per SSH);
+- nombre de clips i d'efectes trobats, i si n'hi ha amb errors de nom;
+- sortida de so configurada (i2s o hdmi).
+
+Ha de ser llegible a 2 metres en un projector petit: lletra gran i poca informació per línia. Pot portar un fons de color i un dibuix de carta d'ajust clàssica, però mai so.
+
+### Pantalla: Weston o directe
+
+El prototip fa servir Weston en mode kiosk, i el fons blau ve d'aquí. Abans d'implementar el pas 2, **proposa'm** si és millor mantenir Weston (amb fons negre) o prescindir-ne i que l'mpv dibuixi directament a la pantalla (DRM/KMS), tenint en compte el temps d'arrencada, la càrrega de la Zero 2W i com es dibuixarà la carta d'ajust.
 
 ### Sortida de so
 
@@ -117,16 +142,18 @@ Ara, amb el canal 1 a 0, la pantalla queda **blava**. Ha de ser **negra pura** e
 
 ## 7. Funcionament com a servei
 
-- Un servei `systemd` (`ardmx-media.service`) que s'engega sol en arrencar i es reinicia si falla (`Restart=always`).
+- Un servei `systemd` (`ardmx-media.service`) que s'engega sol en arrencar i es reinicia si falla (`Restart=always`). No ha d'esperar la xarxa per arrencar.
+- **Només un programa pot llegir la UART.** Els serveis del prototip (`ardmx-video.service` i, si no es fa servir, `ardmx-weston.service`) s'han de desactivar a la Pi.
 - Objectiu: imatge negra controlada tan aviat com sigui possible, i obeir el DMX en **menys de 30 segons** des que arriba el corrent.
-- **Registre** al `journald`. Cada 10 segons, una línia d'estat: adreça, trames/s rebudes, errors de trama, clip actual, mode, brillantor i volum.
+- **Registre** al `journald`. Cada 10 segons, una línia d'estat: adreça, trames/s rebudes, errors de trama, clip actual, mode, brillantor i volum. Els canvis de canal només en nivell DEBUG, perquè una transició de l'ARDMX en genera desenes per segon i s'escriurien a la SD.
+- Un avís que es repeteix (per exemple, "falta el fitxer de configuració") s'anota una sola vegada, no a cada lectura.
 - Una eina de diagnòstic, `ardmx-media-monitor`, que mostri en directe els 6 canals rebuts i les trames/s, sense haver d'aturar el servei.
 
 ## 8. Preparat per a la configuració des de l'app (Bluetooth)
 
 A la v2, l'app ARDMX es connectarà a l'ARDMX Media per BLE, igual que ara es connecta a l'ARDMX One i a l'ARDMX EVO. La v1 no implementa el Bluetooth, però ha de deixar-ho tot a punt:
 
-- **Una capa d'ordres única.** Tot el que es podrà fer des de l'app passa per un sol mòdul (`ordres.py`) amb funcions clares, que no depenen de qui les crida: llegir l'estat, canviar l'adreça, canviar la sortida de so, llistar clips i efectes, fer una prova d'un clip o d'un efecte, i llegir la versió. El servidor BLE de la v2 només haurà de traduir missatges a aquestes funcions.
+- **Una capa d'ordres única.** Tot el que es podrà fer des de l'app passa per un sol mòdul (`ordres.py`) amb funcions clares, que no depenen de qui les crida: llegir l'estat, canviar l'adreça, canviar la sortida de so, llistar clips i efectes, fer una prova d'un clip o d'un efecte, **identificar el mòdul** (mostrar la carta d'ajust uns 10 segons, encara que hi hagi DMX, per saber quin projector és quin) i llegir la versió. El servidor BLE de la v2 només haurà de traduir missatges a aquestes funcions.
 - **Una eina local que ja faci servir aquesta capa.** `ardmx-media-ctl`, per línia d'ordres, per exemple `ardmx-media-ctl adreca 487` o `ardmx-media-ctl clips`. Es comunica amb el servei en marxa (per exemple, per un sòcol Unix). Així podem provar ara, per SSH, tot el que després farà l'app.
 - **Ordres de l'app i DMX conviuen.** Una prova de clip llançada des de l'app passa per davant del DMX mentre dura, i després es torna a obeir el DMX. Proposa'm com ho resols.
 - **El mateix protocol que la resta de la família.** L'app parla amb els ARDMX amb missatges de text `!Vxx=valor$` (escriure) i `!Vxx=?$` (llegir), i identifica l'aparell amb `V64`, que respon un JSON com `{"tipus":"ARDMX_ONE","firmware":"2.0.0",...}`. L'ARDMX Media respondrà `"tipus":"ARDMX_MEDIA"`. L'aparell mai envia dades sense que l'app les demani: l'app les consulta. Els números de variable concrets els definirem a la v2, però el disseny de la capa d'ordres ha d'encaixar amb aquest protocol.
@@ -172,18 +199,19 @@ Fes-ho per passos. **Atura't després de cada pas**, explica'm què has fet i co
 | Pas | Què | Com es comprova |
 |---|---|---|
 | 1 | Estructura del projecte, configuració i servei `systemd` que arrenca sol | Reinicio la Pi i el servei està en marxa |
-| 2 | Pantalla negra en tots els casos | Reinicio amb el projector connectat i no veig res que no sigui negre |
+| 2 | Pantalla: negre pur i carta d'ajust (després de la proposta Weston o directe) | Reinicio sense DMX i surt la carta d'ajust amb l'adreça i "sense senyal"; connecto l'ARDMX amb el canal de clip a 0 i la pantalla queda negra; desconnecto el DMX i als 5 s torna la carta |
 | 3 | Lectura DMX i descodificació dels 6 canals, amb el filtre i el monitor | El monitor mostra els valors que envio des de l'app ARDMX |
 | 4 | Reproducció de clips: mp4 amb so, mp4 sense so, mp3 amb pantalla negra, i els 4 modes | Canvio el clip i el mode des de l'app i fa el que diu la taula |
 | 5 | Brillantor, fosos i volum | Faig una transició lineal de brillantor a l'ARDMX i es veu fluida |
 | 6 | Sortida de so I²S amb el PCM5102A, i opció HDMI | Sento el so pel DAC; canvio a `hdmi` i surt pel projector |
 | 7 | Efectes de so per sobre del clip | Un event de l'ARDMX dispara un efecte i el clip no s'atura |
-| 8 | Capa d'ordres i `ardmx-media-ctl`: estat, adreça, sortida de so, llista de continguts, prova de clip i d'efecte | Canvio l'adreça amb `ardmx-media-ctl` mentre el DMX funciona, i el mòdul passa a obeir els canals nous sense reiniciar |
+| 8 | Capa d'ordres i `ardmx-media-ctl`: estat, adreça, sortida de so, llista de continguts, prova de clip i d'efecte, identifica't | Canvio l'adreça amb `ardmx-media-ctl` mentre el DMX funciona, i el mòdul passa a obeir els canals nous sense reiniciar |
 | 9 | Robustesa: talls de corrent i partició de dades (amb confirmació prèvia) | 20 talls de corrent seguits, també mentre desa la configuració, i sempre arrenca bé |
 
 ## 12. Normes de treball
 
-- El codi s'executa a la Pi `xavier@ardmxvideo.local`. Desplega amb `rsync` o `scp` i prova per SSH.
+- El codi s'executa a la Pi `xavier@ardmxvideo.local`. Desplega amb `install.sh` i prova per SSH.
+- Mantén el `CLAUDE.md` al dia amb la manera de treballar del projecte. `ESPECIFICACIO_v1.md` és l'única especificació vàlida: el `SPEC.md` del prototip és obsolet.
 - **No toquis la configuració de Wi-Fi ni d'SSH**: si es perden, no puc accedir a la Pi sense pantalla i teclat.
 - Abans de modificar `/boot/firmware/config.txt` o `cmdline.txt`, fes-ne una còpia de seguretat.
 - **Un problema conegut i pendent:** en algunes proves, quan tots els canals de l'ARDMX són a 0, deixaven d'arribar trames completes. Encara l'estem investigant al maquinari. Si te'l trobes, no intentis amagar-lo al programari: registra-ho (trames/s, BREAK, errors) i avisa'm.

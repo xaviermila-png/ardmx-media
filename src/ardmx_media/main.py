@@ -61,7 +61,7 @@ def bucle(principal=None):
                 for trama in lector.alimenta(dades):
                     vals = canals(trama, base)
                     if vals != anterior:
-                        logging.info("Canals DMX: %s", " ".join(str(v) for v in vals))
+                        logging.debug("Canals DMX: %s", " ".join(str(v) for v in vals))
                         anterior = vals
 
             ara = time.monotonic()

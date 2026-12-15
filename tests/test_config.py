@@ -29,6 +29,7 @@ class ProvesConfiguracio(unittest.TestCase):
 
             self.assertEqual(config.getint("dmx", "adreca"), 487)
             self.assertEqual(config.get("so", "sortida"), "i2s")
+            self.assertEqual(config.getint("pantalla", "carta_sense_dmx"), 5)
 
     def test_configuracio_invalida_fa_defectes(self):
         with tempfile.TemporaryDirectory() as directori:
@@ -40,6 +41,16 @@ class ProvesConfiguracio(unittest.TestCase):
 
             self.assertEqual(config.getint("dmx", "adreca"), 1)
             self.assertEqual(config.get("so", "sortida"), "hdmi")
+
+    def test_carta_sense_dmx_configurable(self):
+        with tempfile.TemporaryDirectory() as directori:
+            ruta = os.path.join(directori, "config.ini")
+            with open(ruta, "w", encoding="utf-8") as fitxer:
+                fitxer.write("[dmx]\nadreca = 487\n[so]\nsortida = i2s\n[pantalla]\ncarta_sense_dmx = 12\n")
+
+            config = llegir_config(ruta)
+
+            self.assertEqual(config.getint("pantalla", "carta_sense_dmx"), 12)
 
     def test_desament_atomic(self):
         with tempfile.TemporaryDirectory() as directori:
