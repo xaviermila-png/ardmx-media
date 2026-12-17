@@ -71,6 +71,14 @@ No s'han vist errors de trama en aquestes mostres. Les trames/s han oscil·lat, 
 - L'IPC de MPV no s'ha mesurat amb èxit de forma repetible.
 - El prototip antic s'ha de mantenir disponible com a rollback fins que la carta en DRM estigui validada visualment.
 
+## GitHub
+
+- `main` continua al darrer pas validat.
+- El codi i assets no validats són a la branca `proves`.
+- Snapshot/implementació actual: commit `16219f4` (`Proves pas 2 DRM: assets, estat i snapshots Pi`).
+- `pi-config/` conté snapshots sense credencials dels fitxers d'arrencada i unitats de systemd.
+- No s'ha fet merge a `main`.
+
 ## Següent acció
 
 1. Assegurar que `logo.png` i `carta.png` es copien a `/opt/ardmx-media/` pel camí correcte.
