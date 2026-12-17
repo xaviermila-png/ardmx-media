@@ -18,4 +18,22 @@ Projecte per rebre DMX512 per UART i reproduir vídeo i so en una Raspberry Pi Z
 - Comprovació de sintaxi: `ssh xavier@ardmxvideo.local 'python3 -m py_compile /opt/ardmx-media/src/ardmx_media/*.py'`.
 - Estat del servei: `ssh xavier@ardmxvideo.local 'sudo systemctl status ardmx-media.service --no-pager'`.
 - Registre: `ssh xavier@ardmxvideo.local 'sudo journalctl -u ardmx-media.service -n 30'`.
-- La prova funcional requereix una font DMX connectada a la UART i, en passos visuals, una sessió HDMI kiosk activa.
+- La prova funcional requereix una font DMX connectada a la UART i, en passos visuals, el projector per HDMI.
+
+## Pantalla
+
+- Sense Weston ni cap compositor: `ardmx-media.service` arrenca un sol `mpv --vo=drm --drm-connector=HDMI-A-1`, controlat per IPC a `/run/ardmx-media/mpv.sock`.
+- La carta d'ajust és `/opt/ardmx-media/carta.png` (es genera al PC amb `generar_carta.py`). Només surt sense DMX; amb DMX la pantalla és negra.
+- Només un procés pot tenir la pantalla DRM: abans de provar un `mpv` a mà, atura `ardmx-media.service`.
+- `ardmx-weston.service` i `ardmx-video.service` queden instal·lats però desactivats.
+
+## Tornar al prototip antic (rollback)
+
+```bash
+sudo systemctl disable --now ardmx-media.service
+sudo systemctl enable --now ardmx-weston.service ardmx-video.service
+```
+
+Per tornar a ARDMX Media: `sudo systemctl disable --now ardmx-weston.service ardmx-video.service && sudo systemctl enable --now ardmx-media.service`.
+
+Per retirar el mode HDMI forçat: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-carta-backup-before-hdmi /boot/firmware/cmdline.txt && sudo reboot`.

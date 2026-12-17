@@ -3,7 +3,6 @@
 
 import logging
 import os
-import socket
 import time
 
 import serial
@@ -35,7 +34,12 @@ def lectura_segura(port_serie, obrir=obrir_port):
 
 
 def estat_sense_dmx(ultima_trama, ara, carta_sense_dmx, ha_rebut_dmx):
-    """Retorna si cal carta o negre quan no arriba DMX."""
+    """Retorna què ha de mostrar la pantalla segons l'arribada de DMX.
+
+    La carta només surt sense DMX: a l'arrencada fins a la primera trama i
+    després de `carta_sense_dmx` segons sense trames. Amb DMX sempre és negre
+    (al subpas 2b encara no es reprodueix cap visual).
+    """
     if not ha_rebut_dmx:
         return "carta"
     if carta_sense_dmx == 0:
@@ -45,16 +49,6 @@ def estat_sense_dmx(ultima_trama, ara, carta_sense_dmx, ha_rebut_dmx):
     return "negre"
 
 
-def adreca_ip():
-    """Retorna la primera IP local útil per mostrar-la a la carta d'ajust."""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as enllac:
-            enllac.connect(("192.168.1.1", 80))
-            return enllac.getsockname()[0]
-    except OSError:
-        return "--"
-
-
 def bucle(principal=None):
     config = llegir_config()
     base = adreca_dmx(config)
@@ -62,17 +56,7 @@ def bucle(principal=None):
                  base, config.get("so", "sortida"))
 
     pantalla = Pantalla()
-    try:
-        pantalla.iniciar()
-        pantalla.generar_carta(
-            adreca=base,
-            amb_senyal=False,
-            ip=adreca_ip(),
-            sortida=config.get("so", "sortida"),
-        )
-        pantalla.mostrar_carta()
-    except Exception as error:
-        logging.error("No s'ha pogut iniciar la pantalla: %s", error)
+    pantalla.iniciar()
 
     port = obrir_port()
     lector = LectorDMX()
@@ -80,7 +64,8 @@ def bucle(principal=None):
     ultim_estat = time.monotonic()
     ult_config = time.monotonic()
     ultima_trama = None
-    pantalla_carta = True
+    pantalla_carta = True  # mpv arrenca mostrant la carta
+    error_pantalla = None
     ha_rebut_dmx = False
 
     try:
@@ -94,16 +79,6 @@ def bucle(principal=None):
                     base = nova_base
                     anterior = None
                     logging.info("Adreça DMX canviada en calent: %d", base)
-                try:
-                    pantalla.generar_carta(
-                        adreca=base,
-                        amb_senyal=ha_rebut_dmx,
-                        trames_s=(lector.n_trames / 10),
-                        ip=adreca_ip(),
-                        sortida=nova_config.get("so", "sortida"),
-                    )
-                except Exception:
-                    pass
                 ult_config = ara
 
             port, dades = lectura_segura(port)
@@ -115,14 +90,9 @@ def bucle(principal=None):
                     if vals != anterior:
                         logging.debug("Canals DMX: %s", " ".join(str(v) for v in vals))
                         anterior = vals
-                        try:
-                            if vals[0] == 0:
-                                pantalla.mostrar_negra()
-                                pantalla_carta = False
-                            elif pantalla_carta:
-                                pantalla.mostrar_carta()
-                        except Exception as error:
-                            logging.error("No s'ha pogut canviar la pantalla: %s", error)
+
+            if not pantalla.viu():
+                raise RuntimeError("mpv s'ha aturat; surto perquè systemd reiniciï el servei")
 
             ara = time.monotonic()
             carta_sense_dmx = config.getint("pantalla", "carta_sense_dmx")
@@ -132,15 +102,22 @@ def bucle(principal=None):
                 carta_sense_dmx,
                 ha_rebut_dmx,
             )
-            if estat_visual == "carta" and not pantalla_carta:
+            vol_carta = estat_visual == "carta"
+            if vol_carta != pantalla_carta:
                 try:
-                    pantalla.generar_carta(adreca=base, amb_senyal=False,
-                                           ip=adreca_ip(),
-                                           sortida=config.get("so", "sortida"))
-                    pantalla.mostrar_carta()
-                    pantalla_carta = True
+                    if vol_carta:
+                        pantalla.mostrar_carta()
+                        logging.info("Sense DMX: mostro la carta d'ajust")
+                    else:
+                        pantalla.mostrar_negra()
+                        logging.info("DMX present: pantalla negra")
+                    pantalla_carta = vol_carta
+                    error_pantalla = None
                 except Exception as error:
-                    logging.error("No s'ha pogut mostrar la carta d'ajust: %s", error)
+                    # S'anota una sola vegada; es reintenta a cada volta.
+                    if str(error) != error_pantalla:
+                        logging.error("No s'ha pogut canviar la pantalla: %s", error)
+                        error_pantalla = str(error)
 
             ara = time.monotonic()
             if ara - ultim_estat >= INTERVAL_ESTAT:

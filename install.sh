@@ -7,7 +7,7 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y python3-pil python3-serial mpv weston seatd
+DEBIAN_FRONTEND=noninteractive apt-get install -y python3-serial mpv
 
 install -d -m 0755 /opt/ardmx-media
 install -d -m 0755 /opt/ardmx-media/src
@@ -18,9 +18,21 @@ install -d -m 0755 /var/lib/ardmx-media
 install -d -m 0755 /run/ardmx-media
 
 cp -a src/ /opt/ardmx-media/
-cp -a logo.png carta.png /opt/ardmx-media/
+if [[ -f carta.png ]]; then
+    install -m 0644 carta.png /opt/ardmx-media/carta.png
+elif [[ -f assets/carta.png ]]; then
+    install -m 0644 assets/carta.png /opt/ardmx-media/carta.png
+else
+    echo "No trobo carta.png (arrel o assets/)."
+    exit 1
+fi
+if [[ -f logo.png ]]; then
+    install -m 0644 logo.png /opt/ardmx-media/logo.png
+elif [[ -f assets/logo.png ]]; then
+    install -m 0644 assets/logo.png /opt/ardmx-media/logo.png
+fi
 cp -a systemd/ardmx-media.service /etc/systemd/system/ardmx-media.service
-cp -a systemd/ardmx-weston.service /etc/systemd/system/ardmx-weston.service
+# Les unitats ardmx-weston i ardmx-video es deixen instal·lades (rollback), però desactivades.
 
 if [[ ! -e /etc/ardmx-media/config.ini ]]; then
     cat > /etc/ardmx-media/config.ini <<'EOF'
@@ -40,8 +52,9 @@ fi
 
 systemctl daemon-reload
 systemctl disable --now ardmx-video.service 2>/dev/null || true
-systemctl enable ardmx-weston.service
+systemctl disable --now ardmx-weston.service 2>/dev/null || true
 systemctl enable ardmx-media.service
+systemctl restart ardmx-media.service
 
-echo "ARDMX Media instal·lat. Reinicia el servei amb:"
-echo "sudo systemctl restart ardmx-media.service"
+echo "ARDMX Media instal·lat i en marxa."
+echo "Estat: systemctl status ardmx-media.service"

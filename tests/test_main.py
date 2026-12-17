@@ -45,6 +45,10 @@ class ProvesLecturaSegura(unittest.TestCase):
     def test_carta_despres_del_timeout(self):
         self.assertEqual(estat_sense_dmx(100, 105, 5, True), "carta")
 
+    def test_negre_amb_dmx(self):
+        # Amb DMX recent la pantalla és negra, sigui quin sigui el visual.
+        self.assertEqual(estat_sense_dmx(100, 102, 5, True), "negre")
+
     def test_sense_carta_configurada(self):
         self.assertEqual(estat_sense_dmx(100, 200, 0, True), "negre")
 

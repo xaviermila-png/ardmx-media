@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "src"))
 
-from ardmx_media.reproductor import Pantalla
+from ardmx_media.reproductor import Pantalla, arguments_mpv
 
 
 class ProvesPantalla(unittest.TestCase):
@@ -24,19 +24,27 @@ class ProvesPantalla(unittest.TestCase):
                 self.assertTrue(all(pixel == (0, 0, 0)
                                     for pixel in imatge.getdata()))
 
-    def test_carta_generada(self):
+    def test_arguments_mpv(self):
+        args = arguments_mpv("/opt/ardmx-media/carta.png", "/run/ardmx-media/mpv.sock")
+        self.assertEqual(args[0], "mpv")
+        self.assertIn("--vo=drm", args)
+        self.assertIn("--drm-connector=HDMI-A-1", args)
+        self.assertIn("--idle=yes", args)
+        self.assertIn("--image-display-duration=inf", args)
+        self.assertIn("--input-ipc-server=/run/ardmx-media/mpv.sock", args)
+        # Sense Weston: cap opció de Wayland
+        self.assertFalse(any("wayland" in arg for arg in args))
+        # La carta és el fitxer inicial
+        self.assertEqual(args[-1], "/opt/ardmx-media/carta.png")
+
+    def test_iniciar_sense_carta_falla(self):
         with tempfile.TemporaryDirectory() as directori:
-            ruta = os.path.join(directori, "carta.png")
-            pantalla = Pantalla(os.path.join(directori, "negra.ppm"), ruta,
+            pantalla = Pantalla(os.path.join(directori, "negra.ppm"),
+                                os.path.join(directori, "no-hi-es.png"),
                                 os.path.join(directori, "mpv.sock"))
-
-            pantalla.generar_carta(adreca=487, amb_senyal=False,
-                                   trames_s=0, clips=12, efectes=3)
-
-            from PIL import Image
-            with Image.open(ruta) as imatge:
-                self.assertEqual(imatge.size, (1920, 1080))
-                self.assertEqual(imatge.mode, "RGB")
+            with self.assertRaises(FileNotFoundError):
+                pantalla.iniciar()
+            self.assertFalse(pantalla.viu())
 
 
 if __name__ == "__main__":
