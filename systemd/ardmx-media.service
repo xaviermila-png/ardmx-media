@@ -1,11 +1,19 @@
 [Unit]
 Description=ARDMX Media DMX receiver
-After=network.target
+After=ardmx-weston.service
+Requires=ardmx-weston.service
+Conflicts=ardmx-video.service
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 WorkingDirectory=/opt/ardmx-media
 Environment=PYTHONPATH=/opt/ardmx-media/src
+Environment=XDG_RUNTIME_DIR=/run/ardmx-weston
+Environment=WAYLAND_DISPLAY=wayland-0
+ExecStartPre=/bin/mkdir -p /run/ardmx-media
+ExecStartPre=/bin/chown root:root /run/ardmx-media
+ExecStartPre=/bin/chmod 0700 /run/ardmx-media
 ExecStart=/usr/bin/python3 -u -m ardmx_media.main
 Restart=always
 RestartSec=2

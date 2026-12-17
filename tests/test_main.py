@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "src
 
 import serial
 
-from ardmx_media.main import lectura_segura
+from ardmx_media.main import lectura_segura, estat_sense_dmx
 
 
 class PortSimulat:
@@ -38,6 +38,15 @@ class ProvesLecturaSegura(unittest.TestCase):
         self.assertTrue(antic.tancat)
         self.assertIs(port, nou)
         self.assertEqual(dades, b"")
+
+    def test_carta_a_larrencada(self):
+        self.assertEqual(estat_sense_dmx(None, 100, 5, False), "carta")
+
+    def test_carta_despres_del_timeout(self):
+        self.assertEqual(estat_sense_dmx(100, 105, 5, True), "carta")
+
+    def test_sense_carta_configurada(self):
+        self.assertEqual(estat_sense_dmx(100, 200, 0, True), "negre")
 
 
 if __name__ == "__main__":

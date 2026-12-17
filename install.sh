@@ -6,6 +6,9 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
+apt-get update
+DEBIAN_FRONTEND=noninteractive apt-get install -y python3-pil python3-serial mpv weston seatd
+
 install -d -m 0755 /opt/ardmx-media
 install -d -m 0755 /opt/ardmx-media/src
 install -d -m 0755 /srv/ardmx-media/clips
@@ -15,6 +18,7 @@ install -d -m 0755 /var/lib/ardmx-media
 install -d -m 0755 /run/ardmx-media
 
 cp -a src/ /opt/ardmx-media/
+cp -a logo.png carta.png /opt/ardmx-media/
 cp -a systemd/ardmx-media.service /etc/systemd/system/ardmx-media.service
 cp -a systemd/ardmx-weston.service /etc/systemd/system/ardmx-weston.service
 
@@ -36,6 +40,7 @@ fi
 
 systemctl daemon-reload
 systemctl disable --now ardmx-video.service 2>/dev/null || true
+systemctl enable ardmx-weston.service
 systemctl enable ardmx-media.service
 
 echo "ARDMX Media instal·lat. Reinicia el servei amb:"

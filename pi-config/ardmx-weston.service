@@ -1,0 +1,17 @@
+[Unit]
+Description=ARDMX Media Weston HDMI kiosk
+After=seatd.service
+Requires=seatd.service
+
+[Service]
+Type=simple
+Environment=XDG_RUNTIME_DIR=/run/ardmx-weston
+ExecStartPre=/bin/mkdir -p /run/ardmx-weston
+ExecStartPre=/bin/chown root:root /run/ardmx-weston
+ExecStartPre=/bin/chmod 0700 /run/ardmx-weston
+ExecStart=/usr/bin/weston --backend=drm-backend.so --socket=wayland-0 --shell=kiosk-shell.so --current-mode --idle-time=0 --continue-without-input
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target

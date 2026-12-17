@@ -1,0 +1,18 @@
+[Unit]
+Description=ARDMX DMX Video Selector
+After=network-online.target ardmx-weston.service
+Requires=ardmx-weston.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=HOME=/root
+Environment=XDG_RUNTIME_DIR=/run/ardmx-weston
+Environment=WAYLAND_DISPLAY=wayland-0
+ExecStartPre=/bin/sh -c 'while [ ! -S /run/ardmx-weston/wayland-0 ]; do sleep 1; done'
+ExecStart=/usr/bin/python3 -u /home/xavier/ardmx-video/dmx_video.py /home/xavier/videos 1
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
