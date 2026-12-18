@@ -4,18 +4,29 @@ Data: 17 de desembre de 2026
 
 ## Pas actual
 
-Pas 2, subpas 2b: `ardmx-media.service` sense Weston, amb un sol `mpv --vo=drm` amb IPC i `carta.png`. Codi fet a la branca `proves`, pendent de desplegar i validar.
+Pas 2, subpas 2b **validat per l'usuari el 18/12/2026**. Següent: subpas 2c.
 
-- Subpas 1 (17/12): un `mpv --vo=drm` llançat a mà mostra `carta.png` per HDMI; l'usuari ho ha validat visualment.
-- Lògica de pantalla del 2b: sense DMX, carta (a l'arrencada i després de `carta_sense_dmx` s); amb DMX, sempre negre, sigui quin sigui el visual. Al subpas 2c el visual diferent de 0 reproduirà el contingut.
-- Si mpv s'atura, el servei surt i systemd el reinicia.
+- Subpas 1 (17/12): un `mpv --vo=drm` llançat a mà mostra `carta.png` per HDMI; validat visualment.
+- Subpas 2b (18/12): desplegat el commit `624c55e` amb `install.sh`. `ardmx-media.service` sense Weston, un sol `mpv --vo=drm --drm-connector=HDMI-A-1` amb IPC.
+- Proves validades a la pantalla: amb DMX negre pur (també amb visual diferent de 0); sense DMX, la carta als 5 s; en tornar el DMX, negre de seguida; apagar i encendre el projector recupera la imatge; reinici sense DMX mostra la carta.
+- Lògica de pantalla: sense DMX, carta (a l'arrencada i després de `carta_sense_dmx` s); amb DMX, sempre negre. Si mpv s'atura, el servei surt i systemd el reinicia.
+- Serveis a la Pi: `ardmx-media` actiu i habilitat; `ardmx-weston` i `ardmx-video` instal·lats però deshabilitats; `getty@tty1` emmascarat.
+
+### Pendent per al subpas 2c
+
+- Amb DMX i visual diferent de 0, reproduir el vídeo o la foto corresponent.
+- Treure `--audio=no` de l'mpv perquè els vídeos amb so sonin.
+
+### Pendent del pas 2 segons l'especificació
+
+- Amagar del tot la consola a l'arrencada (`quiet`, `logo.nologo`, `vt.global_cursor_default=0` a `cmdline.txt`, amb còpia de seguretat prèvia).
 
 ## Estat de la Pi
 
 - Després d'afegir `video=HDMI-A-1:1920x1080@60D` a `cmdline.txt` i reiniciar, l'usuari informa que la pantalla es manté negra però respon als canvis de canal DMX.
 - El backup original existeix com `/boot/firmware/cmdline.txt.ardmx-carta-backup`.
 - També s'ha fet `/boot/firmware/cmdline.txt.ardmx-carta-backup-before-hdmi` abans del reinici de validació.
-- Estat consultat el 17/12 abans de desplegar el 2b: `ardmx-media` i `ardmx-weston` aturats però habilitats; `ardmx-video` aturat i deshabilitat; `getty@tty1` emmascarat. La unitat instal·lada encara és la que depèn de Weston.
+- Des del 18/12: `ardmx-media` actiu i habilitat; `ardmx-weston` i `ardmx-video` deshabilitats; `getty@tty1` emmascarat.
 - No s'ha modificat `config.txt` en aquest pas. El snapshot inclou `enable_uart=1`, `dtoverlay=miniuart-bt` i `dtoverlay=vc4-kms-v3d`.
 - La UART és `/dev/serial0` -> `/dev/ttyAMA0`.
 
