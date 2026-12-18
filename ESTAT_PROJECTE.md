@@ -4,7 +4,7 @@ Data: 17 de desembre de 2026
 
 ## Pas actual
 
-Pas 2: subpas 2c **validat per l'usuari el 18/12/2026**. Consola amagada a `cmdline.txt`; **pendent del reinici final** per tancar el pas 2.
+**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada). Pendent: decidir si es fusiona `proves` a `main` i començar el pas 3.
 
 - Subpas 1 (17/12): un `mpv` llançat a mà mostra `carta.png` per HDMI; validat visualment.
 - Subpas 2b (18/12, validat): `ardmx-media.service` sense Weston, un sol `mpv` amb IPC. Amb DMX negre; sense DMX la carta als 5 s; el projector es recupera; el reinici sense DMX mostra la carta.
@@ -38,11 +38,30 @@ Pas 2: subpas 2c **validat per l'usuari el 18/12/2026**. Consola amagada a `cmdl
 
 ### Consola a l'arrencada (18/12)
 
-- Afegit `quiet logo.nologo vt.global_cursor_default=0` al final de l'única línia de `/boot/firmware/cmdline.txt`.
-- Còpies: a la Pi `/boot/firmware/cmdline.txt.ardmx-backup-before-quiet`; al repositori `pi-config/cmdline.txt.backup-before-quiet`. `pi-config/cmdline.txt` és la línia nova.
-- Línia actual: `console=tty1 root=PARTUUID=b7ae8210-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=ES video=HDMI-A-1:1920x1080@60D quiet logo.nologo vt.global_cursor_default=0`
-- Pendent: reinici i comprovació que no es veu text de consola, cursor ni logo abans de la carta.
-- Rollback: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-before-quiet /boot/firmware/cmdline.txt && sudo reboot`.
+1. Afegit `quiet logo.nologo vt.global_cursor_default=0`. Còpia prèvia: a la Pi `/boot/firmware/cmdline.txt.ardmx-backup-before-quiet`; al repositori `pi-config/cmdline.txt.backup-before-quiet`.
+2. Al reinici continuava sortint, dues vegades, la sortida de `e2fsck` de l'initramfs (`rootfs: recovering journal` …). L'initramfs escriu directament a la consola (`console=tty1`), i `quiet` no ho amaga. El text surt dos cops perquè es torna a dibuixar quan el controlador vc4 pren la pantalla. L'apagada anterior **es va fer tallant el corrent**, per això calia recuperar el journal; a l'espectacle passarà a cada arrencada fins al pas 9.
+3. Canviat `console=tty1` per `console=tty3` i afegit `loglevel=3`. Còpia prèvia: a la Pi `/boot/firmware/cmdline.txt.ardmx-backup-before-tty3`; al repositori `pi-config/cmdline.txt.backup-before-tty3`.
+
+Línia actual (una sola línia, sense salt final; també a `pi-config/cmdline.txt`):
+
+```text
+console=tty3 root=PARTUUID=b7ae8210-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=ES video=HDMI-A-1:1920x1080@60D quiet logo.nologo vt.global_cursor_default=0 loglevel=3
+```
+
+Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
+
+- La pantalla queda neta fins que surt la carta: sense text, cursor ni logo.
+- L'SSH funciona; `ardmx-media` actiu i habilitat; `ardmx-weston` i `ardmx-video` deshabilitats; `systemctl is-system-running` = `running`.
+- `journalctl -b` mostra l'arrencada sencera (879 línies, des de `Booting Linux`).
+- `fsck` de l'arrel s'executa igualment a l'initramfs: `/run/initramfs/fsck.log` mostra `rootfs: recovering journal` … `rootfs: clean`.
+- `ardmx-media` arrenca uns 10 s després del kernel. `systemd-analyze`: 5,3 s kernel + 38,2 s espai d'usuari (la xarxa i altres serveis acaben més tard, però el servei no els espera).
+- El registre és volàtil (no hi ha journal persistent): no es pot veure l'arrencada anterior. Les hores del principi de l'arrencada són les que tenia desades `fake-hwclock`, i salten quan s'ajusta el rellotge per NTP.
+
+Rollback:
+
+- Tornar a la consola a tty1: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-before-tty3 /boot/firmware/cmdline.txt && sudo reboot`.
+- Treure també `quiet` i companyia: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-before-quiet /boot/firmware/cmdline.txt && sudo reboot`.
+- Si la Pi no arrenca o no respon per SSH: treure la targeta i, des d'un PC, copiar a la partició d'arrencada `cmdline.txt.ardmx-backup-before-tty3` sobre `cmdline.txt`.
 
 ## Estat de la Pi
 

@@ -38,6 +38,6 @@ sudo systemctl enable --now ardmx-weston.service ardmx-video.service
 
 Per tornar a ARDMX Media: `sudo systemctl disable --now ardmx-weston.service ardmx-video.service && sudo systemctl enable --now ardmx-media.service`.
 
-Per tornar a veure la consola a l'arrencada: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-before-quiet /boot/firmware/cmdline.txt && sudo reboot`.
+Per tornar a veure la consola a l'arrencada: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-before-tty3 /boot/firmware/cmdline.txt && sudo reboot` (consola a tty1 amb `quiet`) o `...backup-before-quiet` (sense `quiet`).
 
 Per retirar el mode HDMI forçat: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-carta-backup-before-hdmi /boot/firmware/cmdline.txt && sudo reboot`.
