@@ -27,11 +27,16 @@ class ProvesPantalla(unittest.TestCase):
     def test_arguments_mpv(self):
         args = arguments_mpv("/opt/ardmx-media/carta.png", "/run/ardmx-media/mpv.sock")
         self.assertEqual(args[0], "mpv")
-        self.assertIn("--vo=drm", args)
+        self.assertIn("--vo=gpu", args)
+        self.assertIn("--gpu-context=drm", args)
+        self.assertIn("--hwdec=no", args)
         self.assertIn("--drm-connector=HDMI-A-1", args)
         self.assertIn("--idle=yes", args)
         self.assertIn("--image-display-duration=inf", args)
         self.assertIn("--input-ipc-server=/run/ardmx-media/mpv.sock", args)
+        # Vídeos en bucle i amb so (subpas 2c)
+        self.assertIn("--loop-file=inf", args)
+        self.assertNotIn("--audio=no", args)
         # Sense Weston: cap opció de Wayland
         self.assertFalse(any("wayland" in arg for arg in args))
         # La carta és el fitxer inicial

@@ -11,8 +11,11 @@ DEBIAN_FRONTEND=noninteractive apt-get install -y python3-serial mpv
 
 install -d -m 0755 /opt/ardmx-media
 install -d -m 0755 /opt/ardmx-media/src
-install -d -m 0755 /srv/ardmx-media/clips
-install -d -m 0755 /srv/ardmx-media/efectes
+# Carpetes de continguts: propietat de l'usuari que fa sudo, per poder-hi copiar per scp
+PROPIETARI="${SUDO_USER:-root}"
+install -d -m 0755 /srv/ardmx-media
+install -d -m 0775 -o "$PROPIETARI" -g "$PROPIETARI" \
+    /srv/ardmx-media/visual /srv/ardmx-media/audio /srv/ardmx-media/efectes
 install -d -m 0755 /etc/ardmx-media
 install -d -m 0755 /var/lib/ardmx-media
 install -d -m 0755 /run/ardmx-media

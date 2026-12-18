@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Servei principal de l'ARDMX Media: lectura DMX i diagnòstic inicial."""
+"""Servei principal de l'ARDMX Media: lectura DMX i capa d'imatge (pas 2)."""
 
 import logging
 import os
@@ -7,16 +7,14 @@ import time
 
 import serial
 
+from .canals import FiltreCanvis, canals
 from .config import llegir_config, adreca_dmx
+from .continguts import llista_visuals
 from .dmx import LectorDMX, obrir_port
 from .reproductor import Pantalla
 
 INTERVAL_ESTAT = 10
-
-
-def canals(trama, base, n=6):
-    """Retorna els 6 canals ocupats pel dispositiu."""
-    return [trama[index] if index < len(trama) else 0 for index in range(base, base + n)]
+CANAL_VISUAL = 0  # Base+0
 
 
 def lectura_segura(port_serie, obrir=obrir_port):
@@ -38,7 +36,7 @@ def estat_sense_dmx(ultima_trama, ara, carta_sense_dmx, ha_rebut_dmx):
 
     La carta només surt sense DMX: a l'arrencada fins a la primera trama i
     després de `carta_sense_dmx` segons sense trames. Amb DMX sempre és negre
-    (al subpas 2b encara no es reprodueix cap visual).
+    (el contingut el decideix `pantalla_desitjada`).
     """
     if not ha_rebut_dmx:
         return "carta"
@@ -49,24 +47,44 @@ def estat_sense_dmx(ultima_trama, ara, carta_sense_dmx, ha_rebut_dmx):
     return "negre"
 
 
+def pantalla_desitjada(estat_dmx, visual, visuals):
+    """Decideix què ha de mostrar la pantalla.
+
+    Retorna ("carta", None), ("negre", None) o ("fitxer", ruta).
+    - Sense DMX (`estat_dmx` == "carta"): carta d'ajust.
+    - Visual 0, encara sense valor estable (None) o sense fitxer: negre.
+    - Visual amb fitxer: el vídeo en bucle o la foto fixa.
+    """
+    if estat_dmx == "carta":
+        return ("carta", None)
+    ruta = visuals.get(visual) if visual else None
+    if ruta is None:
+        return ("negre", None)
+    return ("fitxer", ruta)
+
+
 def bucle(principal=None):
     config = llegir_config()
     base = adreca_dmx(config)
     logging.info("Inici ARDMX Media; adreça DMX=%d; sortida=%s",
                  base, config.get("so", "sortida"))
 
+    visuals = llista_visuals(config.get("general", "carpeta"))
+
     pantalla = Pantalla()
     pantalla.iniciar()
 
     port = obrir_port()
     lector = LectorDMX()
+    filtre_visual = FiltreCanvis()
     anterior = None
     ultim_estat = time.monotonic()
     ult_config = time.monotonic()
     ultima_trama = None
-    pantalla_carta = True  # mpv arrenca mostrant la carta
-    error_pantalla = None
     ha_rebut_dmx = False
+    mostrant = ("carta", None)  # mpv arrenca mostrant la carta
+    error_pantalla = None
+    visual_estable = None
 
     try:
         while True:
@@ -78,6 +96,7 @@ def bucle(principal=None):
                 if nova_base != base:
                     base = nova_base
                     anterior = None
+                    filtre_visual.reinicia()
                     logging.info("Adreça DMX canviada en calent: %d", base)
                 ult_config = ara
 
@@ -90,28 +109,33 @@ def bucle(principal=None):
                     if vals != anterior:
                         logging.debug("Canals DMX: %s", " ".join(str(v) for v in vals))
                         anterior = vals
+                    filtre_visual.alimenta(vals[CANAL_VISUAL])
+
+            if filtre_visual.valor != visual_estable:
+                visual_estable = filtre_visual.valor
+                logging.debug("Visual estable: %s", visual_estable)
+                if visual_estable and visual_estable not in visuals:
+                    logging.warning("Visual %d inexistent: pantalla negra", visual_estable)
 
             if not pantalla.viu():
                 raise RuntimeError("mpv s'ha aturat; surto perquè systemd reiniciï el servei")
 
             ara = time.monotonic()
             carta_sense_dmx = config.getint("pantalla", "carta_sense_dmx")
-            estat_visual = estat_sense_dmx(
-                ultima_trama,
-                ara,
-                carta_sense_dmx,
-                ha_rebut_dmx,
-            )
-            vol_carta = estat_visual == "carta"
-            if vol_carta != pantalla_carta:
+            estat_dmx = estat_sense_dmx(ultima_trama, ara, carta_sense_dmx, ha_rebut_dmx)
+            objectiu = pantalla_desitjada(estat_dmx, visual_estable, visuals)
+            if objectiu != mostrant:
                 try:
-                    if vol_carta:
+                    if objectiu[0] == "carta":
                         pantalla.mostrar_carta()
                         logging.info("Sense DMX: mostro la carta d'ajust")
-                    else:
+                    elif objectiu[0] == "negre":
                         pantalla.mostrar_negra()
-                        logging.info("DMX present: pantalla negra")
-                    pantalla_carta = vol_carta
+                        logging.debug("Pantalla negra")
+                    else:
+                        pantalla.mostrar_fitxer(objectiu[1])
+                        logging.debug("Visual %d: %s", visual_estable, objectiu[1])
+                    mostrant = objectiu
                     error_pantalla = None
                 except Exception as error:
                     # S'anota una sola vegada; es reintenta a cada volta.
@@ -125,7 +149,7 @@ def bucle(principal=None):
                 start = "-" if lector.ultim_start is None else f"0x{lector.ultim_start:02X}"
                 logging.info(
                     "estat adreça=%d trames/s=%.1f errors=%d descartades=%d "
-                    "breaks/s=%.1f bytes/s=%.0f start=%s",
+                    "breaks/s=%.1f bytes/s=%.0f start=%s visual=%s pantalla=%s",
                     base,
                     lector.n_trames / dt,
                     lector.n_errors,
@@ -133,6 +157,8 @@ def bucle(principal=None):
                     lector.n_breaks / dt,
                     lector.n_bytes / dt,
                     start,
+                    "-" if visual_estable is None else visual_estable,
+                    mostrant[0] if mostrant[0] != "fitxer" else os.path.basename(mostrant[1]),
                 )
                 lector.reset_comptadors()
                 ultim_estat = ara

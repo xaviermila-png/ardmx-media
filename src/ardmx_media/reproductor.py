@@ -17,16 +17,23 @@ def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL):
     return [
         "mpv",
         "--config=no",
-        "--vo=drm",
+        # vo=gpu sobre DRM/KMS (sense compositor): la GPU escala i converteix els
+        # colors. Amb --vo=drm la conversió es fa per CPU i un vídeo 1080p30
+        # perd la meitat de les imatges a la Zero 2W.
+        "--vo=gpu",
+        "--gpu-context=drm",
         "--drm-connector=HDMI-A-1",
         "--fs",
         "--image-display-duration=inf",
+        "--loop-file=inf",
         "--idle=yes",
         "--no-osc",
         "--osd-level=0",
         "--no-terminal",
-        "--audio=no",
-        "--hwdec=v4l2m2m-copy",
+        "--audio-display=no",
+        # Descodificació per CPU: v4l2m2m-copy copia cada imatge i perd frames
+        # (mesurat el 18/12/2026: 1080p30 sense pèrdues amb --hwdec=no, ~165 % CPU).
+        "--hwdec=no",
         f"--input-ipc-server={ruta_socl}",
         ruta_carta,
     ]
@@ -75,6 +82,9 @@ class Pantalla:
             self.connexio.close()
             self.connexio = None
             raise
+        # Els esdeveniments de mpv (un per volta de bucle, etc.) no es fan servir:
+        # sense desactivar-los omplirien el sòcol perquè ningú no els llegeix.
+        self.ordre("disable_event", "all")
 
     def viu(self):
         """Indica si el procés mpv continua en marxa."""
@@ -83,14 +93,29 @@ class Pantalla:
     def ordre(self, *args):
         if self.connexio is None:
             raise RuntimeError("Pantalla no està iniciada")
+        self._buida()
         missatge = json.dumps({"command": list(args)}) + "\n"
         self.connexio.sendall(missatge.encode("utf-8"))
+
+    def _buida(self):
+        """Descarta les respostes pendents de mpv sense bloquejar."""
+        while True:
+            try:
+                dades = self.connexio.recv(4096, socket.MSG_DONTWAIT)
+            except (BlockingIOError, InterruptedError):
+                return
+            if not dades:
+                raise ConnectionError("mpv ha tancat el sòcol IPC")
 
     def mostrar_negra(self):
         self.ordre("loadfile", self.ruta_negra, "replace")
 
     def mostrar_carta(self):
         self.ordre("loadfile", self.ruta_carta, "replace")
+
+    def mostrar_fitxer(self, ruta):
+        """Carrega un vídeo (en bucle per --loop-file) o una foto (fixa)."""
+        self.ordre("loadfile", ruta, "replace")
 
     def aturar(self):
         if self.connexio is not None:

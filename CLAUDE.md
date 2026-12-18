@@ -22,10 +22,12 @@ Projecte per rebre DMX512 per UART i reproduir vídeo i so en una Raspberry Pi Z
 
 ## Pantalla
 
-- Sense Weston ni cap compositor: `ardmx-media.service` arrenca un sol `mpv --vo=drm --drm-connector=HDMI-A-1`, controlat per IPC a `/run/ardmx-media/mpv.sock`.
+- Sense Weston ni cap compositor: `ardmx-media.service` arrenca un sol `mpv --vo=gpu --gpu-context=drm --drm-connector=HDMI-A-1 --hwdec=no`, controlat per IPC a `/run/ardmx-media/mpv.sock`.
 - La carta d'ajust és `/opt/ardmx-media/carta.png` (es genera al PC amb `generar_carta.py`). Només surt sense DMX; amb DMX la pantalla és negra.
 - Només un procés pot tenir la pantalla DRM: abans de provar un `mpv` a mà, atura `ardmx-media.service`.
 - `ardmx-weston.service` i `ardmx-video.service` queden instal·lats però desactivats.
+- Per què `vo=gpu` i `hwdec=no`: a la Zero 2W, `--vo=drm` o `--hwdec=v4l2m2m-copy` perden la meitat de les imatges d'un vídeo 1080p30; `vo=gpu` amb descodificació per CPU el reprodueix sense pèrdues (~165 % CPU).
+- Continguts: `/srv/ardmx-media/visual/` (`.mp4`, `.jpg`, `.png`), numerats pel prefix del nom. La llista es llegeix en arrencar el servei: després de copiar fitxers, `sudo systemctl restart ardmx-media`.
 
 ## Tornar al prototip antic (rollback)
 
