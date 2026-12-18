@@ -4,7 +4,7 @@ Data: 17 de desembre de 2026
 
 ## Pas actual
 
-Pas 2, subpas 2c **desplegat (commit `fb4b112`), pendent de validació de l'usuari**. El subpas 2b es va validar el 18/12/2026.
+Pas 2: subpas 2c **validat per l'usuari el 18/12/2026**. Consola amagada a `cmdline.txt`; **pendent del reinici final** per tancar el pas 2.
 
 - Subpas 1 (17/12): un `mpv` llançat a mà mostra `carta.png` per HDMI; validat visualment.
 - Subpas 2b (18/12, validat): `ardmx-media.service` sense Weston, un sol `mpv` amb IPC. Amb DMX negre; sense DMX la carta als 5 s; el projector es recupera; el reinici sense DMX mostra la carta.
@@ -28,16 +28,21 @@ Pas 2, subpas 2c **desplegat (commit `fb4b112`), pendent de validació de l'usua
 - `install.sh` crea `visual/`, `audio/` i `efectes/` amb propietat de l'usuari `xavier` (per copiar per `scp`).
 - Fitxers de prova provisionals a `visual/`: `01_prova_amb_so.mp4` (enllaç a `~/videos/MOVIE.mp4`, 1080p amb so), `02_prova_sense_so.mp4` (640×352 sense àudio), `03_prova_foto.png` (logo).
 - Proves locals: 37, totes correctes.
+- **Validat a la pantalla (18/12):** canal 0 negre; 1 vídeo 1080p amb so per HDMI; 2 vídeo sense so (el fitxer de prova no té pista d'àudio, es va fer amb `ffmpeg -an`); 3 foto fixa; 4 (sense fitxer) negre; el vídeo torna a començar sol en acabar; sense DMX la carta als 5 s.
+- En tornar el DMX després de la carta, el vídeo **torna a començar des del principi**. L'usuari ho accepta així; la pausa i la represa es faran al pas 4 amb el canal de mode.
 
-### Problema obert: so per HDMI
+### So per HDMI
 
-- En carregar un vídeo amb so, ALSA dona `couldn't open play stream: Unknown error 524` i mpv continua sense àudio.
-- La causa vista a la Pi: l'EDID del connector és buit (0 bytes) i l'ELD no té cap format d'àudio, de manera que el controlador vc4-hdmi refusa l'àudio. Els modes llistats són els de reserva (1024×768…). Pot ser que el projector estigués apagat o no respongués per DDC en el moment de detectar-lo.
-- Pendent de comprovar amb el projector encès. A la v1 el so anirà pel DAC (pas 6), així que no bloqueja la imatge.
+- Funciona després del reinici del 18/12: l'EDID es llegeix bé (256 bytes, monitor `C32F391`, 1 format d'àudio).
+- Abans fallava (`couldn't open play stream: Unknown error 524`) perquè l'EDID era buit: la pantalla estava apagada o no responia quan es va detectar. Amb `video=...D` la imatge surt igualment, però **si la Pi arrenca amb la pantalla apagada, no hi ha so per HDMI** fins que es torni a llegir l'EDID. No afecta la v1, perquè el so anirà pel DAC (pas 6).
 
-### Pendent del pas 2 segons l'especificació
+### Consola a l'arrencada (18/12)
 
-- Amagar del tot la consola a l'arrencada (`quiet`, `logo.nologo`, `vt.global_cursor_default=0` a `cmdline.txt`, amb còpia de seguretat prèvia).
+- Afegit `quiet logo.nologo vt.global_cursor_default=0` al final de l'única línia de `/boot/firmware/cmdline.txt`.
+- Còpies: a la Pi `/boot/firmware/cmdline.txt.ardmx-backup-before-quiet`; al repositori `pi-config/cmdline.txt.backup-before-quiet`. `pi-config/cmdline.txt` és la línia nova.
+- Línia actual: `console=tty1 root=PARTUUID=b7ae8210-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=ES video=HDMI-A-1:1920x1080@60D quiet logo.nologo vt.global_cursor_default=0`
+- Pendent: reinici i comprovació que no es veu text de consola, cursor ni logo abans de la carta.
+- Rollback: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-before-quiet /boot/firmware/cmdline.txt && sudo reboot`.
 
 ## Estat de la Pi
 
