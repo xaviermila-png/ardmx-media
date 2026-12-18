@@ -4,18 +4,36 @@ Data: 17 de desembre de 2026
 
 ## Pas actual
 
-Pas 2, subpas 2b **validat per l'usuari el 18/12/2026**. Següent: subpas 2c.
+Pas 2, subpas 2c **desplegat (commit `fb4b112`), pendent de validació de l'usuari**. El subpas 2b es va validar el 18/12/2026.
 
-- Subpas 1 (17/12): un `mpv --vo=drm` llançat a mà mostra `carta.png` per HDMI; validat visualment.
-- Subpas 2b (18/12): desplegat el commit `624c55e` amb `install.sh`. `ardmx-media.service` sense Weston, un sol `mpv --vo=drm --drm-connector=HDMI-A-1` amb IPC.
-- Proves validades a la pantalla: amb DMX negre pur (també amb visual diferent de 0); sense DMX, la carta als 5 s; en tornar el DMX, negre de seguida; apagar i encendre el projector recupera la imatge; reinici sense DMX mostra la carta.
-- Lògica de pantalla: sense DMX, carta (a l'arrencada i després de `carta_sense_dmx` s); amb DMX, sempre negre. Si mpv s'atura, el servei surt i systemd el reinicia.
-- Serveis a la Pi: `ardmx-media` actiu i habilitat; `ardmx-weston` i `ardmx-video` instal·lats però deshabilitats; `getty@tty1` emmascarat.
+- Subpas 1 (17/12): un `mpv` llançat a mà mostra `carta.png` per HDMI; validat visualment.
+- Subpas 2b (18/12, validat): `ardmx-media.service` sense Weston, un sol `mpv` amb IPC. Amb DMX negre; sense DMX la carta als 5 s; el projector es recupera; el reinici sense DMX mostra la carta.
 
-### Pendent per al subpas 2c
+### Subpas 2c (18/12)
 
-- Amb DMX i visual diferent de 0, reproduir el vídeo o la foto corresponent.
-- Treure `--audio=no` de l'mpv perquè els vídeos amb so sonin.
+- Continguts a `/srv/ardmx-media/visual/` (`.mp4`, `.jpg`, `.png`), numerats pel prefix del nom. Sense número o fora de 1..255 s'ignoren; números repetits fan servir el primer per ordre alfabètic. Tot s'anota al registre. La llista es llegeix en arrencar el servei.
+- Canal 1 (Base+0) amb filtre de 3 trames: 0 → negre; número sense fitxer → negre (avís al registre); número amb fitxer → vídeo en bucle o foto fixa. Sense DMX, la carta als 5 s com al 2b.
+- `--audio=no` tret: els vídeos amb so sonen per la sortida per defecte (HDMI). El DAC és al pas 6.
+- **Canvi de sortida de vídeo**: `--vo=gpu --gpu-context=drm --hwdec=no`. Mesures amb un 1080p30 H.264 (10–25 s):
+
+  | Opcions | CPU | Imatges perdudes |
+  |---|---|---|
+  | `--vo=drm --hwdec=v4l2m2m-copy` (2b) | 236 % | 156 / 10 s |
+  | `--vo=gpu --hwdec=v4l2m2m-copy` | 82 % | 164 / 10 s |
+  | `--vo=gpu --hwdec=no` | 165 % | 0 / 25 s, 50 °C, sense throttling |
+  | `--vo=gpu-next` | — | mpv es tanca |
+
+  Un vídeo 640×352 fa ~73 % de CPU; una foto, 0 %.
+- L'IPC desactiva els esdeveniments de mpv i descarta les respostes, perquè el sòcol no s'ompli.
+- `install.sh` crea `visual/`, `audio/` i `efectes/` amb propietat de l'usuari `xavier` (per copiar per `scp`).
+- Fitxers de prova provisionals a `visual/`: `01_prova_amb_so.mp4` (enllaç a `~/videos/MOVIE.mp4`, 1080p amb so), `02_prova_sense_so.mp4` (640×352 sense àudio), `03_prova_foto.png` (logo).
+- Proves locals: 37, totes correctes.
+
+### Problema obert: so per HDMI
+
+- En carregar un vídeo amb so, ALSA dona `couldn't open play stream: Unknown error 524` i mpv continua sense àudio.
+- La causa vista a la Pi: l'EDID del connector és buit (0 bytes) i l'ELD no té cap format d'àudio, de manera que el controlador vc4-hdmi refusa l'àudio. Els modes llistats són els de reserva (1024×768…). Pot ser que el projector estigués apagat o no respongués per DDC en el moment de detectar-lo.
+- Pendent de comprovar amb el projector encès. A la v1 el so anirà pel DAC (pas 6), així que no bloqueja la imatge.
 
 ### Pendent del pas 2 segons l'especificació
 
