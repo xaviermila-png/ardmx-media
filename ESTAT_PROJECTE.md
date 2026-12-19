@@ -4,7 +4,7 @@ Data: 19 de desembre de 2026
 
 ## Pas actual
 
-**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada). Pendent: decidir si es fusiona `proves` a `main` i començar el pas 3.
+**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). Pendent: decidir si es fusiona `proves` a `main` i començar el pas 3.
 
 - Subpas 1 (17/12): un `mpv` llançat a mà mostra `carta.png` per HDMI; validat visualment.
 - Subpas 2b (18/12, validat): `ardmx-media.service` sense Weston, un sol `mpv` amb IPC. Amb DMX negre; sense DMX la carta als 5 s; el projector es recupera; el reinici sense DMX mostra la carta.
@@ -80,96 +80,45 @@ Rollback:
 - Treure també `quiet` i companyia: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-before-quiet /boot/firmware/cmdline.txt && sudo reboot`.
 - Si la Pi no arrenca o no respon per SSH: treure la targeta i, des d'un PC, copiar a la partició d'arrencada `cmdline.txt.ardmx-backup-before-tty3` sobre `cmdline.txt`.
 
-## Estat de la Pi
+## Estat de la Pi (19/12/2026)
 
-- Després d'afegir `video=HDMI-A-1:1920x1080@60D` a `cmdline.txt` i reiniciar, l'usuari informa que la pantalla es manté negra però respon als canvis de canal DMX.
-- El backup original existeix com `/boot/firmware/cmdline.txt.ardmx-carta-backup`.
-- També s'ha fet `/boot/firmware/cmdline.txt.ardmx-carta-backup-before-hdmi` abans del reinici de validació.
-- Des del 18/12: `ardmx-media` actiu i habilitat; `ardmx-weston` i `ardmx-video` deshabilitats; `getty@tty1` emmascarat.
-- No s'ha modificat `config.txt` en aquest pas. El snapshot inclou `enable_uart=1`, `dtoverlay=miniuart-bt` i `dtoverlay=vc4-kms-v3d`.
-- La UART és `/dev/serial0` -> `/dev/ttyAMA0`.
+- Targeta SD nova: Raspberry Pi OS Lite 64 bits (Debian 13 trixie, imatge del 18/12/2026), kernel 6.18. Adreça 192.168.1.105 (si `ardmxvideo.local` no es resol, fer servir l'adreça).
+- `ardmx-media` actiu i habilitat. `getty@tty1`, `serial-getty@ttyAMA0` i `serial-getty@ttyS0` emmascarats. A la targeta nova no hi ha `ardmx-weston` ni `ardmx-video`.
+- UART del DMX: `/dev/serial0` → `/dev/ttyAMA0` (`enable_uart=1`, `dtoverlay=miniuart-bt`).
+- `cmdline.txt`: consola a tty3, HDMI forçat a 1920×1080, `quiet`, sense consola sèrie.
+- Visuals: `01_movie.mp4`, `02_video_20220718_sense_so.mp4`, `03_estrella_reis.jpg`.
+- Còpies sense secrets a `pi-config/` (targeta nova) i `pi-config/antiga/` (targeta vella).
 
-La pantalla negra que es veu ara no confirma que `carta.png` s'estigui reproduint. El servei instal·lat de Media encara depèn de Weston; el pas demanat ara és retirar Weston i provar `mpv --vo=drm` com a procés únic.
+## Codi
 
-Els snapshots sense secrets són a `pi-config/`. No contenen contrasenyes ni claus.
+- `src/ardmx_media/main.py`: bucle principal; decideix carta / negre / fitxer segons el DMX.
+- `src/ardmx_media/dmx.py`: `LectorDMX` (250000 baud, 8N2).
+- `src/ardmx_media/canals.py`: lectura de canals i filtre de 3 trames.
+- `src/ardmx_media/continguts.py`: llista numerada de `visual/`.
+- `src/ardmx_media/reproductor.py`: un sol `mpv` amb IPC; fotos reduïdes a 1920×1080.
+- `src/ardmx_media/config.py`: `/etc/ardmx-media/config.ini`.
+- `carta.png` (1920×1080) es genera amb `generar_carta.py`.
+- Proves locals: `.venv/Scripts/python.exe -m unittest discover -s tests`, totes correctes.
 
-## Ordres i resultats observats
+## Què falta (v1)
 
-El paràmetre HDMI després del reinici:
-
-```text
-console=tty1 root=PARTUUID=b7ae8210-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=ES video=HDMI-A-1:1920x1080@60D
-```
-
-La comprovació dels backups va mostrar:
-
-```text
--rwxr-xr-x 1 root root 108 Dec 10 09:17 /boot/firmware/cmdline.txt.ardmx-carta-backup
--rwxr-xr-x 1 root root 108 Dec 10 09:17 /boot/firmware/cmdline.txt.ardmx-carta-backup-before-hdmi
-```
-
-Estats dels serveis després del reinici, en l'ordre Weston, prototip antic, Media:
-
-```text
-active
-inactive
-active
-```
-
-Mostres recents de `journalctl -u ardmx-media.service`:
-
-```text
-2026-12-17 17:08:38,455 INFO estat adreça=1 trames/s=9.8 errors=0 descartades=1 breaks/s=9.9 bytes/s=1889 start=0x00
-2026-12-17 17:09:09,056 INFO estat adreça=1 trames/s=13.8 errors=0 descartades=0 breaks/s=13.8 bytes/s=2153 start=0x00
-2026-12-17 17:10:10,252 INFO estat adreça=1 trames/s=15.5 errors=0 descartades=0 breaks/s=15.5 bytes/s=2153 start=0x00
-2026-12-17 17:12:32,961 INFO estat adreça=1 trames/s=8.7 errors=0 descartades=2 breaks/s=8.9 bytes/s=1708 start=0x00
-2026-12-17 17:12:43,071 INFO estat adreça=1 trames/s=12.8 errors=0 descartades=0 breaks/s=12.8 bytes/s=2053 start=0x00
-```
-
-No s'han vist errors de trama en aquestes mostres. Les trames/s han oscil·lat, i s'han observat 0–2 trames descartades en les mostres mostrades.
-
-## Codi i assets
-
-- El prototip antic és la referència de rollback: `ardmx-video.service` + `ardmx-weston.service` + `dmx_video.py`.
-- El nou `ardmx-media.service` i el codi nou encara no estan validats per a ús visual.
-- La carta `carta.png` és 1920×1080, logo centrat sense deformar i text `ARDMX Media` a sota.
-- `logo.png`, `carta.png` i `generar_carta.py` són al worktree local.
-- Els assets s'han copiat a `~/ardmx-media/assets/`, però l'instal·lador espera `logo.png` i `carta.png` a l'arrel de `~/ardmx-media`; cal corregir aquest camí abans d'instal·lar.
-- Les proves locals abans d'aquesta darrera actualització van passar: 17 proves.
-
-## Què falla o falta
-
-- La pantalla després del boot és negra i els canals encara responen, però no s'ha demostrat que `mpv` en DRM mostri la carta.
-- Weston ha reportat en proves anteriors `DRM: head 'HDMI-A-1' ... disconnected`, desactivant la sortida.
-- En el nou stack, `mpv`/Weston han entrat en reinicis o en estat de pantalla negra; per això no s'ha connectat el canvi de clips al pas 2.
-- L'IPC de MPV no s'ha mesurat amb èxit de forma repetible.
-- El prototip antic s'ha de mantenir disponible com a rollback fins que la carta en DRM estigui validada visualment.
+- Pas 3: lectura dels 12 canals i eina `ardmx-media-monitor`.
+- Pas 4: modes de reproducció i brillantor. Pas 5: fosos. Pas 6: so pel DAC.
+- Pas 9: sistema de només lectura (protegeix la targeta dels talls de corrent). Cal confirmació de l'usuari abans de fer-lo.
 
 ## GitHub
 
-- `main` continua al darrer pas validat.
-- El codi i assets no validats són a la branca `proves`.
-- Snapshot/implementació actual: commit `16219f4` (`Proves pas 2 DRM: assets, estat i snapshots Pi`).
-- `pi-config/` conté snapshots sense credencials dels fitxers d'arrencada i unitats de systemd.
-- No s'ha fet merge a `main`.
+- `main`: pas 1. No s'ha fet merge.
+- `proves`: pas 2 validat. Etiqueta `pas2-validat` a l'estat validat del 19/12/2026.
+- Els vídeos i les fotos de l'espectacle no van al repositori (`.gitignore`); els originals són a la carpeta del projecte del PC.
 
 ## Següent acció
 
-1. Assegurar que `logo.png` i `carta.png` es copien a `/opt/ardmx-media/` pel camí correcte.
-2. La còpia de seguretat de `cmdline.txt` existeix i el paràmetre forçat s'ha verificat després del reinici.
-3. Executar un sol `mpv --vo=drm` mostrant només `carta.png`, sense Weston, DMX ni nou servei.
-4. L'usuari valida visualment la carta. No continuar a negre/DMX fins que aquest subpas sigui aprovat.
-
-## Què ha de validar l'usuari
-
-- Després del reinici, hi ha pantalla negra i la Pi continua responent a DMX.
-- En el subpas actual, `carta.png` ocupa tota la pantalla, és llegible i no apareix text de consola, barra Weston ni OSD.
-- Confirmar si HDMI mostra carta després d'arrencar MPV directe DRM/KMS.
-
-## Estratègia
-
-Seguir l'especificació actual: abandonar Weston per al pas 2 i usar un únic `mpv` permanent amb backend DRM/KMS i IPC. Fer-ho gradualment, sense canviar `config.txt`, `cmdline.txt` i codi alhora. `cmdline.txt` ja s'ha modificat; mantenir-ne els backups i no tocar `config.txt`.
+1. Decidir si es fusiona `proves` a `main`.
+2. Començar el pas 3.
 
 ## Rollback
 
-Per restaurar el prototip antic, aturar `ardmx-media.service` i arrencar `ardmx-weston.service` i `ardmx-video.service`. Per retirar el mode HDMI forçat, restaurar `/boot/firmware/cmdline.txt.ardmx-carta-backup-before-hdmi` a `cmdline.txt` i reiniciar. No es canvien Wi-Fi ni SSH.
+- Codi: `git checkout pas2-validat`, desplegar a `~/ardmx-media` i `sudo ./install.sh`.
+- Arrencada: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-original /boot/firmware/cmdline.txt` (i el mateix amb `config.txt`), i `sudo reboot`. Sense SSH: des del PC, a la partició `bootfs`.
+- Detalls a `pi-config/README.md`. No es canvien Wi-Fi ni SSH.
