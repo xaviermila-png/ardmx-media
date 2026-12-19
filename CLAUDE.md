@@ -20,6 +20,7 @@ Projecte per rebre DMX512 per UART i reproduir vídeo i so en una Raspberry Pi Z
 - Comprovació de sintaxi: `ssh xavier@ardmxvideo.local 'python3 -m py_compile /opt/ardmx-media/src/ardmx_media/*.py'`.
 - Estat del servei: `ssh xavier@ardmxvideo.local 'sudo systemctl status ardmx-media.service --no-pager'`.
 - Registre: `ssh xavier@ardmxvideo.local 'sudo journalctl -u ardmx-media.service -n 30'`.
+- Canals en directe sense aturar el servei: `ssh -t xavier@ardmxvideo.local ardmx-media-monitor` (o `ardmx-media-monitor --un-cop`).
 - La prova funcional requereix una font DMX connectada a la UART i, en passos visuals, el projector per HDMI.
 
 ## Pantalla

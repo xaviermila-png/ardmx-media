@@ -4,7 +4,7 @@ Data: 19 de desembre de 2026
 
 ## Pas actual
 
-**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). En curs: pas 3.
+**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). **Pas 3 desplegat el 19/12/2026, pendent de validació per l'usuari** (vegeu «Pas 3»).
 
 - Subpas 1 (17/12): un `mpv` llançat a mà mostra `carta.png` per HDMI; validat visualment.
 - Subpas 2b (18/12, validat): `ardmx-media.service` sense Weston, un sol `mpv` amb IPC. Amb DMX negre; sense DMX la carta als 5 s; el projector es recupera; el reinici sense DMX mostra la carta.
@@ -78,6 +78,28 @@ Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
 
 Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-config/README.md`. Les còpies `*.ardmx-backup-before-*` només existeixen a la targeta vella.
 
+## Pas 3: 12 canals, filtre i monitor (19/12/2026)
+
+Desplegat a la Pi (commits `c58d9c2` i `677be25`); pendent que l'usuari ho validi amb l'app ARDMX.
+
+- `canals.py`: `EstatCanals` descodifica els 12 canals de la secció 5 de l'especificació.
+  - Passen pel filtre de 3 trames: visual, àudio, efecte i els tres modes. Els modes es filtren ja descodificats (stop / un cop / bucle / pausa; efecte: un cop / bucle), perquè moure un fader dins del mateix tram no és un canvi.
+  - S'apliquen de seguida: brillantor, fosos (0–255 → 0–10 s) i volums.
+  - Abans del primer valor estable, els filtrats valen «-».
+- `main.py`: la capa d'imatge continua igual que al pas 2 (només fa servir el visual). La línia d'estat cada 10 s inclou ara visual, àudio, efecte, modes, brillantor i volums. Els canvis de canal només en DEBUG.
+- `dmx.py`: comptadors totals que no es posen a zero (`LectorDMX.totals()`), per al monitor.
+- Monitor: `ardmx-media-monitor` (a `/usr/local/bin`, sense sudo).
+  - No llegeix la UART: el servei publica l'estat cada 0,25 s a `/run/ardmx-media-estat/estat.json` (memòria, mai a la SD; escriptura atòmica). Per això no cal aturar el servei.
+  - Mostra l'adreça, si arriba DMX, trames/s i BREAK/s (finestra d'1 s), errors, descartades, start code, la pantalla actual i, per a cada canal, el valor rebut i el valor aplicat.
+  - `ardmx-media-monitor --un-cop` fa una sola lectura (útil per SSH).
+- Unitat: `RuntimeDirectory=ardmx-media-estat` (0755). `install.sh` instal·la el monitor.
+- `.gitattributes`: `tools/*` amb LF. Amb `core.autocrlf=true`, `git archive` hi posava CRLF i el monitor no s'executava a la Pi.
+- `Estrella Reis.jpg` era al repositori des del commit `8f12988` (abans del `.gitignore`): tret del seguiment amb `git rm --cached`. El fitxer continua a la carpeta del PC i a l'historial de git.
+- Proves locals: 51, totes correctes (inclosa una trama amb tots els canals a 0).
+- Nota: les seccions 7 i 10 de l'especificació diuen «6 canals» (monitor i `canals.py`), però la taula i el pas 3 en diuen 12: s'han implementat els 12.
+
+Comprovació (usuari): `ssh -t xavier@192.168.1.105 ardmx-media-monitor` i moure els canals 1–12 des de l'app ARDMX.
+
 ## Diagnòstic de trames/s (19/12/2026)
 
 Motiu: al subpas 2c (targeta vella) el registre del servei donava 9–18 trames/s i 1700–2150 bytes/s, quan l'ARDMX n'envia ~40/s. Mesura sense canviar el codi.
@@ -119,7 +141,8 @@ Hipòtesi:
 
 - `src/ardmx_media/main.py`: bucle principal; decideix carta / negre / fitxer segons el DMX.
 - `src/ardmx_media/dmx.py`: `LectorDMX` (250000 baud, 8N2).
-- `src/ardmx_media/canals.py`: lectura de canals i filtre de 3 trames.
+- `src/ardmx_media/canals.py`: descodificació dels 12 canals i filtre de 3 trames.
+- `tools/ardmx-media-monitor`: monitor en directe (llegeix `/run/ardmx-media-estat/estat.json`).
 - `src/ardmx_media/continguts.py`: llista numerada de `visual/`.
 - `src/ardmx_media/reproductor.py`: un sol `mpv` amb IPC; fotos reduïdes a 1920×1080.
 - `src/ardmx_media/config.py`: `/etc/ardmx-media/config.ini`.
@@ -128,7 +151,7 @@ Hipòtesi:
 
 ## Què falta (v1)
 
-- Pas 3: lectura dels 12 canals i eina `ardmx-media-monitor`.
+- Pas 3: desplegat, pendent de validació.
 - Pas 4: modes de reproducció i brillantor. Pas 5: fosos. Pas 6: so pel DAC.
 - Pas 9: sistema de només lectura (protegeix la targeta dels talls de corrent). Cal confirmació de l'usuari abans de fer-lo.
 
@@ -140,7 +163,8 @@ Hipòtesi:
 
 ## Següent acció
 
-1. Començar el pas 3 (diagnòstic de trames/s fet: no cal canviar res abans).
+1. Validar el pas 3 amb el monitor i l'app ARDMX.
+2. Pas 4: capa d'imatge amb els 4 modes.
 
 ## Rollback
 
