@@ -4,7 +4,7 @@ Data: 19 de desembre de 2026
 
 ## Pas actual
 
-**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). **Pas 3 validat per l'usuari el 19/12/2026** amb el monitor i l'app ARDMX (etiqueta `pas3-validat`). **Pas 4 validat per l'usuari el 19/12/2026** (etiqueta `pas4-validat`), amb la correcció de les franges negres. Següent: pas 5.
+**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). **Pas 3 validat per l'usuari el 19/12/2026** amb el monitor i l'app ARDMX (etiqueta `pas3-validat`). **Pas 4 validat per l'usuari el 19/12/2026** (etiqueta `pas4-validat`), amb la correcció de les franges negres. **Pas 5 desplegat el 19/12/2026, pendent de validació per l'usuari** (vegeu «Pas 5»).
 
 - Subpas 1 (17/12): un `mpv` llançat a mà mostra `carta.png` per HDMI; validat visualment.
 - Subpas 2b (18/12, validat): `ardmx-media.service` sense Weston, un sol `mpv` amb IPC. Amb DMX negre; sense DMX la carta als 5 s; el projector es recupera; el reinici sense DMX mostra la carta.
@@ -77,6 +77,22 @@ Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
 - El registre és volàtil (no hi ha journal persistent): no es pot veure l'arrencada anterior. Les hores del principi de l'arrencada són les que tenia desades `fake-hwclock`, i salten quan s'ajusta el rellotge per NTP.
 
 Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-config/README.md`. Les còpies `*.ardmx-backup-before-*` només existeixen a la targeta vella.
+
+## Pas 5: brillantor, fos d'imatge i volum del vídeo (19/12/2026)
+
+Desplegat a la Pi (commit `f525d03`); pendent que l'usuari ho validi amb l'app ARDMX.
+
+- Decisió de l'usuari (19/12): es manté l'especificació, **0 = negre i silenci, 255 = imatge original i volum màxim**, com tots els llums DMX. Per veure i sentir un visual, cal posar la brillantor (canal 3) i el volum del vídeo (canal 5) a 255; es documentarà i més endavant l'app tindrà valors per defecte.
+- **Brillantor amb el `contrast` de l'`mpv`** (-100 = negre pur, 0 = imatge original). Provat a la Pi amb el vídeo 1080p i l'usuari mirant la pantalla:
+  - A, `contrast`: rampa de 4 s a negre i tornada a 25 canvis/s; l'usuari la va veure suau i el negre pur. CPU de l'`mpv`: 224 % sense canvis, 228–229 % durant la rampa.
+  - B, capa negra semitransparent (`overlay-add` d'un píxel escalat): només enfosquia el centre i no arribava al negre. Descartada.
+  - Per què el `contrast`: amb `vo=gpu` el multiplica la GPU en el mateix pas que dibuixa la imatge (gairebé sense CPU), multiplica tota la imatge pel mateix factor (una rampa lineal de l'ARDMX es veu lineal) i a -100 és negre pur. Un filtre de vídeo (`lavfi eq`) aniria per CPU, que ja és al límit amb el 1080p.
+- **Volum del vídeo** amb la propietat `volume` (0–100; l'`mpv` hi aplica una corba cúbica).
+- **Fos d'imatge** (`FosImatge` a `imatge.py`): en canviar de visual amb el canal 4 > 0, fos a negre de l'actual (imatge i so) en la meitat de la durada, canvi de fitxer i fos d'entrada del nou en l'altra meitat. Del negre a un fitxer només hi ha fos d'entrada, i d'un fitxer al negre només fos a negre. Si el visual torna a canviar durant el fos, continua des del nivell on era. La carta (sense DMX) i un fos a 0 són canvis directes. Els canvis de mode no fan fos.
+- `main.py`: brillantor i volum = canal × factor del fos. La brillantor s'envia abans de carregar el fitxer nou, perquè no aparegui de cop. Només s'envien ordres quan el valor canvia (més de 1/1000). La carta es veu sempre sencera i en silenci.
+- Proves locals: 88, totes correctes.
+
+Comprovació (usuari): rampa lineal de brillantor des de l'ARDMX (fluida, i a 0 negre pur), volum del vídeo, i canvis de visual amb diferents durades de fos.
 
 ## Franges negres amb el monitor apagat (19/12/2026)
 
@@ -189,7 +205,7 @@ Hipòtesi:
 ## Què falta (v1)
 
 - Pas 3: validat.
-- Pas 4: validat. Pas 5: brillantor, fos d'imatge i volum del vídeo. Pas 6: so pel DAC. Pas 7: capa de so i efectes. Pas 8: ordres i `ardmx-media-ctl`.
+- Pas 4: validat. Pas 5: desplegat, pendent de validació. Pas 6: so pel DAC. Pas 7: capa de so i efectes. Pas 8: ordres i `ardmx-media-ctl`.
 - Pas 9: sistema de només lectura (protegeix la targeta dels talls de corrent). Cal confirmació de l'usuari abans de fer-lo.
 
 ## GitHub
@@ -200,8 +216,9 @@ Hipòtesi:
 
 ## Següent acció
 
-1. Pas 5: brillantor, fos d'imatge i volum del vídeo.
-2. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
+1. Validar el pas 5 amb l'app ARDMX.
+2. Pas 6: tot el so pel DAC PCM5102A.
+3. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 
 ## Rollback
 
