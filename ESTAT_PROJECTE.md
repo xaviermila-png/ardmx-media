@@ -177,7 +177,7 @@ Hipòtesi:
 ## Què falta (v1)
 
 - Pas 3: validat.
-- Pas 4: modes de reproducció i brillantor. Pas 5: fosos. Pas 6: so pel DAC.
+- Pas 4: desplegat, pendent de validació. Pas 5: brillantor, fos d'imatge i volum del vídeo. Pas 6: so pel DAC. Pas 7: capa de so i efectes. Pas 8: ordres i `ardmx-media-ctl`.
 - Pas 9: sistema de només lectura (protegeix la targeta dels talls de corrent). Cal confirmació de l'usuari abans de fer-lo.
 
 ## GitHub
