@@ -2,6 +2,7 @@
 """Superfície de pantalla i carta d'ajust de l'ARDMX Media."""
 
 import json
+import logging
 import os
 import socket
 import subprocess
@@ -19,10 +20,20 @@ EXTENSIONS_FOTO = (".jpg", ".png")
 OPCIONS_FOTO = "vf=[lavfi=[scale=1920:1080:force_original_aspect_ratio=decrease]]"
 
 
-def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL):
+# Si el monitor o el projector estan apagats quan arrenca l'mpv, la Pi no rep
+# l'EDID i el mode «preferit» del kernel és un de petit (1024x768): la imatge
+# surt amb franges i deformada fins que es reinicia. Per això es demana sempre
+# 1920x1080 (el kernel l'ofereix per `video=HDMI-A-1:1920x1080@60D` de cmdline.txt).
+MODE_DRM = "1920x1080"
+TEMPS_VO = 5.0  # segons màxims perquè l'mpv mostri la carta
+
+
+def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL, mode_drm=MODE_DRM):
     """Construeix les opcions del reproductor DRM permanent."""
+    mode = [f"--drm-mode={mode_drm}"] if mode_drm else []
     return [
         "mpv",
+        *mode,
         "--config=no",
         # vo=gpu sobre DRM/KMS (sense compositor): la GPU escala i converteix els
         # colors. Amb --vo=drm la conversió es fa per CPU i un vídeo 1080p30
@@ -78,10 +89,39 @@ class Pantalla:
         self.generar_negra()
         if not os.path.isfile(self.ruta_carta):
             raise FileNotFoundError(f"No existeix la carta d'ajust: {self.ruta_carta}")
+        self._engegar(MODE_DRM)
+        if self._sortida_preparada():
+            return
+        # La pantalla no ofereix 1920x1080: es torna a engegar amb el mode que
+        # triï l'mpv, perquè la pantalla no quedi mai sense control.
+        logging.warning("L'mpv no pot mostrar imatge amb el mode %s; l'engego amb el mode per defecte",
+                        MODE_DRM)
+        self.aturar()
+        self._engegar(None)
+        if not self._sortida_preparada():
+            logging.error("L'mpv no mostra imatge ni amb el mode per defecte")
+
+    def _sortida_preparada(self):
+        """Espera que l'mpv tingui la sortida de vídeo configurada (mostra la carta)."""
+        limit = time.monotonic() + TEMPS_VO
+        while time.monotonic() < limit:
+            try:
+                if self.consulta("vo-configured"):
+                    dimensions = self.consulta("osd-dimensions") or {}
+                    logging.info("Sortida de vídeo: %sx%s", dimensions.get("w"), dimensions.get("h"))
+                    return True
+            except (RuntimeError, TimeoutError):
+                pass
+            if not self.viu():
+                return False
+            time.sleep(0.1)
+        return False
+
+    def _engegar(self, mode_drm):
         if os.path.exists(self.ruta_socl):
             os.unlink(self.ruta_socl)
 
-        self.proc = subprocess.Popen(arguments_mpv(self.ruta_carta, self.ruta_socl))
+        self.proc = subprocess.Popen(arguments_mpv(self.ruta_carta, self.ruta_socl, mode_drm))
 
         for _ in range(100):
             if os.path.exists(self.ruta_socl):
@@ -209,6 +249,8 @@ class Pantalla:
             try:
                 if self.proc.poll() is None:
                     self.proc.terminate()
+                    # Espera que alliberi la pantalla DRM abans d'engegar-ne un altre.
+                    self.proc.wait(timeout=3)
             except Exception:
                 pass
             self.proc = None

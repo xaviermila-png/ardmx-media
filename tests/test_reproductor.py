@@ -38,6 +38,10 @@ class ProvesPantalla(unittest.TestCase):
         self.assertIn("--loop-file=inf", args)
         # Mode un cop: es queda a l'última imatge (pas 4)
         self.assertIn("--keep-open=yes", args)
+        # Sempre 1920x1080, encara que la pantalla estigui apagada en arrencar
+        self.assertIn("--drm-mode=1920x1080", args)
+        sense_mode = arguments_mpv("/opt/ardmx-media/carta.png", "/run/ardmx-media/mpv.sock", None)
+        self.assertFalse(any(arg.startswith("--drm-mode") for arg in sense_mode))
         self.assertNotIn("--audio=no", args)
         # Sense Weston: cap opció de Wayland
         self.assertFalse(any("wayland" in arg for arg in args))
