@@ -4,7 +4,7 @@ Data: 19 de desembre de 2026
 
 ## Pas actual
 
-**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). **Pas 3 validat per l'usuari el 19/12/2026** amb el monitor i l'app ARDMX (etiqueta `pas3-validat`). **Pas 4 desplegat el 19/12/2026, pendent de validació per l'usuari** (vegeu «Pas 4»).
+**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). **Pas 3 validat per l'usuari el 19/12/2026** amb el monitor i l'app ARDMX (etiqueta `pas3-validat`). **Pas 4 validat per l'usuari el 19/12/2026** (etiqueta `pas4-validat`), amb la correcció de les franges negres. Següent: pas 5.
 
 - Subpas 1 (17/12): un `mpv` llançat a mà mostra `carta.png` per HDMI; validat visualment.
 - Subpas 2b (18/12, validat): `ardmx-media.service` sense Weston, un sol `mpv` amb IPC. Amb DMX negre; sense DMX la carta als 5 s; el projector es recupera; el reinici sense DMX mostra la carta.
@@ -88,11 +88,11 @@ Problema (trobat per l'usuari en provar el pas 4): de vegades la imatge sortia a
   - `cmdline.txt`: `video=HDMI-A-1:1920x1080MR@60D` (CVT amb blanking reduït, 138,5 MHz, 59,98 Hz), que la Zero 2W sí que admet. Cal la `M`: amb `R` sol, el kernel continua fent servir GTF. Còpia prèvia: `/boot/firmware/cmdline.txt.ardmx-backup-before-rb` i `pi-config/cmdline.txt.backup-before-rb`.
   - `reproductor.py`: l'`mpv` arrenca amb `--drm-mode=1920x1080`. Si en 15 s no té la sortida de vídeo configurada (`vo-configured`), es torna a engegar sense `--drm-mode`, perquè la pantalla no quedi mai sense control. Al registre: `Sortida de vídeo: 1920x1080`.
   - Amb el monitor encès no canvia res: el primer mode 1920×1080 de la llista és el de l'EDID del monitor.
-- Comprovat: amb l'EDID a 0 bytes, el reinici del servei dona `Sortida de vídeo: 1920x1080`. Falta que l'usuari ho confirmi a la pantalla i, més endavant, provar el projector de l'espectacle amb aquest mode.
+- Comprovat: amb l'EDID a 0 bytes, el reinici del servei dona `Sortida de vídeo: 1920x1080`. L'usuari ho ha confirmat a la pantalla (19/12): monitor apagat, reinici del servei (`Sortida de vídeo: 1920x1080` amb l'EDID a 0 bytes), monitor encès i imatge correcta sense franges. Falta provar el projector de l'espectacle amb aquest mode.
 
 ## Pas 4: capa d'imatge amb els 4 modes (19/12/2026)
 
-Desplegat a la Pi (commit `e27ecc7`); pendent que l'usuari ho validi amb l'app ARDMX.
+Desplegat a la Pi (commit `e27ecc7`). **Validat per l'usuari el 19/12/2026**: totes les proves de la taula de modes (bucle, pausa i represa, stop i tornada des del principi, un cop i última imatge, d'un cop acabat a bucle, de stop a pausa negre, visual nou en pausa, foto en stop i en bucle) han anat bé.
 
 - Especificació actualitzada per l'usuari el 19/12 (commit `4384141`): nou ordre dels modes de Base+1 i Base+6, **0–63 bucle · 64–127 un cop · 128–191 pausa · 192–255 stop**, perquè amb el mode a 0 el vídeo es vegi. Respostes de l'usuari als tres dubtes:
   - De stop a pausa: continua negre. En passar a un cop o bucle, comença des del principi.
@@ -189,7 +189,7 @@ Hipòtesi:
 ## Què falta (v1)
 
 - Pas 3: validat.
-- Pas 4: desplegat, pendent de validació. Pas 5: brillantor, fos d'imatge i volum del vídeo. Pas 6: so pel DAC. Pas 7: capa de so i efectes. Pas 8: ordres i `ardmx-media-ctl`.
+- Pas 4: validat. Pas 5: brillantor, fos d'imatge i volum del vídeo. Pas 6: so pel DAC. Pas 7: capa de so i efectes. Pas 8: ordres i `ardmx-media-ctl`.
 - Pas 9: sistema de només lectura (protegeix la targeta dels talls de corrent). Cal confirmació de l'usuari abans de fer-lo.
 
 ## GitHub
@@ -200,8 +200,8 @@ Hipòtesi:
 
 ## Següent acció
 
-1. Validar el pas 4 amb l'app ARDMX.
-2. Pas 5: brillantor, fos d'imatge i volum del vídeo.
+1. Pas 5: brillantor, fos d'imatge i volum del vídeo.
+2. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 
 ## Rollback
 
