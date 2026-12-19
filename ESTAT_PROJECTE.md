@@ -78,6 +78,34 @@ Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
 
 Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-config/README.md`. Les còpies `*.ardmx-backup-before-*` només existeixen a la targeta vella.
 
+## Diagnòstic de trames/s (19/12/2026)
+
+Motiu: al subpas 2c (targeta vella) el registre del servei donava 9–18 trames/s i 1700–2150 bytes/s, quan l'ARDMX n'envia ~40/s. Mesura sense canviar el codi.
+
+Eina: `comptar_breaks.py` (fora del repositori, a `/tmp` de la Pi). Obre la UART com el servei (250000 baud, 8N2, PARMRK) i només compta BREAK (`FF 00 00`), errors de trama, bytes i longitud de trama, i els comptadors del kernel (`/proc/tty/driver/ttyAMA`: rx, fe, brk, oe). Amb el servei en marxa no es pot fer servir (dos lectors es repartirien les dades): es fa servir la línia `estat` del registre del servei (cada 10 s) i els comptadors del kernel.
+
+| Cas | Servei | BREAK/s | Trames/s (servei) | Longitud trama | Errors de trama | `oe` kernel |
+|---|---|---|---|---|---|---|
+| Tots a 0 | aturat | 40,0 | — | 103 | 0 | 0 |
+| Canals 1–12 a 255 | aturat | 40,0 | — | 103 | 12 (kernel `fe` 4) | 0 |
+| Valors barrejats | aturat | 40,0 | — | 103 | 0 | 0 |
+| Barrejats, canal 1 a 0 (negre) | en marxa | 40,0 | 39,9–40,1 | — | 0 | 0 |
+| Vídeo 1080p, resta barrejats | en marxa | 39,8 | 39,7–39,8 | — | 0 | 0 |
+| Vídeo 1080p, resta a 0 | en marxa | 40,2 (kernel) | 39,7–39,9 | — | 0 | 0 |
+| Vídeo 1080p, resta a 255 | en marxa | 40,2 (kernel) | 39,7–39,8 | — | 0 | 0 |
+
+- 30 s per cas. Trama de 103 bytes: start code + 102 canals. BREAK per segon entre 38 i 41.
+- Amb 255 hi ha més bytes llegits perquè el kernel marca cada `0xFF` com a `FF FF` (PARMRK); quadra amb 12 canals per trama.
+- Durant el vídeo: `mpv` ~185 % CPU, `python3` ~8 %, càrrega 1,6–2,6, swap 32 MB sense activitat (`vmstat` si/so ≈ 0). `kswapd0` fa un pic en carregar el vídeo.
+- Comptador acumulat del kernel des de l'arrencada (7 h 40 min, ~1,1 milions de BREAK): `oe` 1, `fe` 36.
+
+Hipòtesi:
+
+- **La Pi rep i compta bé les ~40 trames/s, fins i tot amb el vídeo 1080p.** Ni la càrrega de l'`mpv` ni el bucle del servei fan perdre trames ni BREAK, i la FIFO de la UART no es desborda (`oe` 0).
+- **La baixada del 2c venia de la font, no de la Pi.** En aquella mesura també baixaven els bytes/s (1700–2150, ara 4240) i les trames eren d'uns 150 bytes (ara 103). La Pi no pot rebre menys bytes dels que hi ha a la línia sense desbordament (`oe`), i el desbordament era pràcticament 0. Encaixa amb el que va dir l'usuari aquell dia («era problema meu»): l'ARDMX estava configurat d'una altra manera.
+- Els pocs errors de trama amb 255 (12 en 30 s, 0 amb altres valors) són marginals: no fan perdre trames. Si al pas 3 hi ha valors erronis amb canals alts, és el primer que s'ha de mirar.
+- No cal canviar el codi abans del pas 3. L'eina `ardmx-media-monitor` del pas 3 permetrà veure aquests números en directe sense aturar el servei.
+
 ## Estat de la Pi (19/12/2026)
 
 - Targeta SD nova: Raspberry Pi OS Lite 64 bits (Debian 13 trixie, imatge del 18/12/2026), kernel 6.18. Adreça 192.168.1.105 (si `ardmxvideo.local` no es resol, fer servir l'adreça).
@@ -106,14 +134,13 @@ Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-con
 
 ## GitHub
 
-- `main`: pas 1. No s'ha fet merge.
+- `main`: pas 2 (fusionada des de `proves` el 19/12/2026, avanç ràpid fins a `73939d0`).
 - `proves`: pas 2 validat. Etiqueta `pas2-validat` a l'estat validat del 19/12/2026.
 - Els vídeos i les fotos de l'espectacle no van al repositori (`.gitignore`); els originals són a la carpeta del projecte del PC.
 
 ## Següent acció
 
-1. Decidir si es fusiona `proves` a `main`.
-2. Començar el pas 3.
+1. Començar el pas 3 (diagnòstic de trames/s fet: no cal canviar res abans).
 
 ## Rollback
 
