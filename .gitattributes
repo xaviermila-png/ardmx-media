@@ -4,3 +4,4 @@
 *.service text eol=lf
 *.ini     text eol=lf
 *.png     binary
+tools/*   text eol=lf
