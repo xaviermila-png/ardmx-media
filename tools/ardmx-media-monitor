@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""ardmx-media-monitor: mostra en directe els 12 canals DMX i les trames/s.
+
+No llegeix la UART (només un programa la pot llegir): llegeix l'estat que el
+servei ardmx-media publica a /run cada 0,25 s. Així no cal aturar el servei.
+
+Ús:  ardmx-media-monitor          (pantalla en directe; Ctrl+C per sortir)
+     ardmx-media-monitor --un-cop (una sola lectura, per a scripts o SSH)
+"""
+
+import json
+import sys
+import time
+
+RUTA_ESTAT = "/run/ardmx-media-estat/estat.json"
+REFRESC = 0.25
+FINESTRA = 1.0  # segons per calcular trames/s
+MAX_EDAT_ESTAT = 2.0
+
+CANALS = (
+    ("visual", "Imatge", "Visual"),
+    ("mode_imatge", "Imatge", "Mode"),
+    ("brillantor", "Imatge", "Brillantor"),
+    ("fos_imatge", "Imatge", "Durada del fos"),
+    ("volum_video", "Imatge", "Volum del vídeo"),
+    ("audio", "So", "Àudio"),
+    ("mode_so", "So", "Mode"),
+    ("volum_so", "So", "Volum"),
+    ("fos_audio", "So", "Durada del fos"),
+    ("efecte", "Efectes", "Efecte"),
+    ("volum_efectes", "Efectes", "Volum"),
+    ("mode_efecte", "Efectes", "Mode"),
+)
+NOMS_MODE = {"stop": "stop", "un_cop": "un cop", "bucle": "bucle", "pausa": "pausa"}
+
+
+def llegir_estat(ruta=RUTA_ESTAT):
+    try:
+        with open(ruta, encoding="utf-8") as fitxer:
+            return json.load(fitxer)
+    except (OSError, ValueError):
+        return None
+
+
+def text_valor(nom, valor):
+    if valor is None:
+        return "-  (encara no és estable)"
+    if nom.startswith("mode"):
+        return NOMS_MODE.get(valor, str(valor))
+    if nom.startswith("fos"):
+        return f"{valor}  ({valor * 10 / 255:.1f} s)"
+    return str(valor)
+
+
+def pinta(estat, historial):
+    linies = []
+    if estat is None:
+        return ["No trobo l'estat del servei a " + RUTA_ESTAT,
+                "Està en marxa ardmx-media?  sudo systemctl status ardmx-media"]
+    edat_estat = time.time() - estat["t"]
+    if edat_estat > MAX_EDAT_ESTAT:
+        linies.append(f"ATENCIÓ: l'estat té {edat_estat:.0f} s; el servei no l'actualitza.")
+
+    totals = estat["totals"]
+    historial.append((estat["t"], totals))
+    while len(historial) > 2 and historial[-1][0] - historial[1][0] >= FINESTRA:
+        historial.pop(0)
+    t0, tot0 = historial[0]
+    dt = estat["t"] - t0
+    if dt > 0:
+        trames = (totals["trames"] - tot0["trames"]) / dt
+        breaks = (totals["breaks"] - tot0["breaks"]) / dt
+        taxa = f"trames/s {trames:5.1f}   BREAK/s {breaks:5.1f}"
+    else:
+        taxa = "trames/s   ...   BREAK/s   ..."
+
+    edat = estat["edat_trama"]
+    if not estat["rebut_dmx"]:
+        dmx = "encara no ha arribat cap trama"
+    elif edat is not None and edat > 1:
+        dmx = f"SENSE DMX fa {edat:.0f} s"
+    else:
+        dmx = "rebent"
+    start = estat.get("ultim_start")
+    linies.append(f"ARDMX Media · adreça {estat['adreca']} (canals {estat['adreca']}–"
+                  f"{estat['adreca'] + 11}) · DMX: {dmx}")
+    linies.append(f"{taxa}   errors {totals['errors']}   descartades {totals['descartades']}"
+                  f"   start {'-' if start is None else f'0x{start:02X}'}")
+    linies.append(f"Pantalla: {estat['pantalla']}")
+    linies.append("")
+    linies.append(f"{'Canal':>5}  {'DMX':>3}  {'Capa':<8}{'Funció':<17}{'Rebut':>5}  Valor aplicat")
+    crus = estat["crus"] or [None] * 12
+    for index, (nom, capa, funcio) in enumerate(CANALS):
+        cru = "-" if crus[index] is None else str(crus[index])
+        linies.append(f"{'+' + str(index):>5}  {estat['adreca'] + index:>3}  {capa:<8}{funcio:<17}"
+                      f"{cru:>5}  {text_valor(nom, estat['valors'].get(nom))}")
+    linies.append("")
+    linies.append("Visual, àudio, efecte i modes s'apliquen després de 3 trames iguals.")
+    return linies
+
+
+def main():
+    un_cop = "--un-cop" in sys.argv[1:]
+    historial = []
+    if un_cop:
+        # Dues lectures separades per calcular les trames/s.
+        pinta(llegir_estat(), historial)
+        time.sleep(FINESTRA)
+        print("\n".join(pinta(llegir_estat(), historial)))
+        return
+    try:
+        while True:
+            linies = pinta(llegir_estat(), historial)
+            sys.stdout.write("\033[H\033[2J" + "\n".join(linies) + "\n\n(Ctrl+C per sortir)\n")
+            sys.stdout.flush()
+            time.sleep(REFRESC)
+    except KeyboardInterrupt:
+        print()
+
+
+if __name__ == "__main__":
+    main()

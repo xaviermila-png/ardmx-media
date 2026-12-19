@@ -35,6 +35,7 @@ elif [[ -f assets/logo.png ]]; then
     install -m 0644 assets/logo.png /opt/ardmx-media/logo.png
 fi
 cp -a systemd/ardmx-media.service /etc/systemd/system/ardmx-media.service
+install -m 0755 tools/ardmx-media-monitor /usr/local/bin/ardmx-media-monitor
 # Les unitats ardmx-weston i ardmx-video es deixen instal·lades (rollback), però desactivades.
 
 if [[ ! -e /etc/ardmx-media/config.ini ]]; then

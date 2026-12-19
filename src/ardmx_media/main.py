@@ -1,20 +1,41 @@
 #!/usr/bin/env python3
-"""Servei principal de l'ARDMX Media: lectura DMX i capa d'imatge (pas 2)."""
+"""Servei principal de l'ARDMX Media: lectura DMX, 12 canals i capa d'imatge."""
 
+import json
 import logging
 import os
+import tempfile
 import time
 
 import serial
 
-from .canals import FiltreCanvis, canals
-from .config import llegir_config, adreca_dmx
+from .canals import EstatCanals, canals
+from .config import avisa_unica, llegir_config, adreca_dmx
 from .continguts import llista_visuals
 from .dmx import LectorDMX, obrir_port
 from .reproductor import Pantalla
 
 INTERVAL_ESTAT = 10
-CANAL_VISUAL = 0  # Base+0
+# Estat en directe per a ardmx-media-monitor: a /run (memòria), mai a la SD.
+RUTA_ESTAT = "/run/ardmx-media-estat/estat.json"
+INTERVAL_PUBLICACIO = 0.25
+
+
+def publicar_estat(dades, ruta=RUTA_ESTAT):
+    """Desa l'estat en directe de manera atòmica (fitxer temporal i rename)."""
+    carpeta = os.path.dirname(ruta)
+    try:
+        fd, temporal = tempfile.mkstemp(dir=carpeta, prefix=".estat-")
+        with os.fdopen(fd, "w", encoding="utf-8") as fitxer:
+            json.dump(dades, fitxer, ensure_ascii=False)
+        os.chmod(temporal, 0o644)
+        os.replace(temporal, ruta)
+    except OSError as error:
+        avisa_unica("warning", "No puc publicar l'estat per al monitor a %s: %s", carpeta, error)
+
+
+def text_valor(valor):
+    return "-" if valor is None else str(valor)
 
 
 def lectura_segura(port_serie, obrir=obrir_port):
@@ -76,8 +97,9 @@ def bucle(principal=None):
 
     port = obrir_port()
     lector = LectorDMX()
-    filtre_visual = FiltreCanvis()
+    estat_canals = EstatCanals()
     anterior = None
+    ult_publicacio = 0.0
     ultim_estat = time.monotonic()
     ult_config = time.monotonic()
     ultima_trama = None
@@ -96,7 +118,7 @@ def bucle(principal=None):
                 if nova_base != base:
                     base = nova_base
                     anterior = None
-                    filtre_visual.reinicia()
+                    estat_canals.reinicia()
                     logging.info("Adreça DMX canviada en calent: %d", base)
                 ult_config = ara
 
@@ -109,10 +131,10 @@ def bucle(principal=None):
                     if vals != anterior:
                         logging.debug("Canals DMX: %s", " ".join(str(v) for v in vals))
                         anterior = vals
-                    filtre_visual.alimenta(vals[CANAL_VISUAL])
+                    estat_canals.alimenta(vals)
 
-            if filtre_visual.valor != visual_estable:
-                visual_estable = filtre_visual.valor
+            if estat_canals.visual != visual_estable:
+                visual_estable = estat_canals.visual
                 logging.debug("Visual estable: %s", visual_estable)
                 if visual_estable and visual_estable not in visuals:
                     logging.warning("Visual %d inexistent: pantalla negra", visual_estable)
@@ -144,12 +166,31 @@ def bucle(principal=None):
                         error_pantalla = str(error)
 
             ara = time.monotonic()
+            text_pantalla = mostrant[0] if mostrant[0] != "fitxer" else os.path.basename(mostrant[1])
+            if ara - ult_publicacio >= INTERVAL_PUBLICACIO:
+                publicar_estat({
+                    "t": time.time(),
+                    "adreca": base,
+                    "rebut_dmx": ha_rebut_dmx,
+                    "edat_trama": None if ultima_trama is None else round(ara - ultima_trama, 2),
+                    "crus": estat_canals.crus,
+                    "valors": estat_canals.resum(),
+                    "totals": lector.totals(),
+                    "ultim_start": lector.ultim_start,
+                    "pantalla": text_pantalla,
+                })
+                ult_publicacio = ara
+
             if ara - ultim_estat >= INTERVAL_ESTAT:
                 dt = max(ara - ultim_estat, 0.001)
                 start = "-" if lector.ultim_start is None else f"0x{lector.ultim_start:02X}"
+                v = {nom: text_valor(valor) for nom, valor in estat_canals.resum().items()}
                 logging.info(
                     "estat adreça=%d trames/s=%.1f errors=%d descartades=%d "
-                    "breaks/s=%.1f bytes/s=%.0f start=%s visual=%s pantalla=%s",
+                    "breaks/s=%.1f bytes/s=%.0f start=%s "
+                    "visual=%s mode=%s brillantor=%s volum_video=%s "
+                    "audio=%s mode_so=%s volum_so=%s "
+                    "efecte=%s mode_efecte=%s volum_efectes=%s pantalla=%s",
                     base,
                     lector.n_trames / dt,
                     lector.n_errors,
@@ -157,8 +198,10 @@ def bucle(principal=None):
                     lector.n_breaks / dt,
                     lector.n_bytes / dt,
                     start,
-                    "-" if visual_estable is None else visual_estable,
-                    mostrant[0] if mostrant[0] != "fitxer" else os.path.basename(mostrant[1]),
+                    v["visual"], v["mode_imatge"], v["brillantor"], v["volum_video"],
+                    v["audio"], v["mode_so"], v["volum_so"],
+                    v["efecte"], v["mode_efecte"], v["volum_efectes"],
+                    text_pantalla,
                 )
                 lector.reset_comptadors()
                 ultim_estat = ara

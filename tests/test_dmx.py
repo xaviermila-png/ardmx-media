@@ -57,3 +57,17 @@ class ProvesLectorDMX(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProvesTotals(unittest.TestCase):
+    def test_totals_no_es_perden_en_posar_a_zero(self):
+        from ardmx_media.dmx import LectorDMX
+        lector = LectorDMX()
+        trama = b"\xff\x00\x00" + bytes(13)
+        lector.alimenta(trama * 3)
+        self.assertEqual(lector.totals()["trames"], 2)
+        lector.reset_comptadors()
+        self.assertEqual(lector.n_trames, 0)
+        lector.alimenta(trama)
+        self.assertEqual(lector.totals()["trames"], 3)
+        self.assertEqual(lector.totals()["breaks"], 4)

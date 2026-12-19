@@ -62,3 +62,76 @@ class ProvesCanals(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+from ardmx_media.canals import (
+    EstatCanals, NOMS_CANALS, durada_fos, mode_efecte, mode_reproduccio,
+)
+
+
+class ProvesDescodificacio(unittest.TestCase):
+    def test_modes_de_reproduccio(self):
+        self.assertEqual([mode_reproduccio(v) for v in (0, 63, 64, 127, 128, 191, 192, 255)],
+                         ["stop", "stop", "un_cop", "un_cop", "bucle", "bucle", "pausa", "pausa"])
+
+    def test_mode_efecte(self):
+        self.assertEqual([mode_efecte(v) for v in (0, 63, 64, 127, 128, 255)],
+                         ["un_cop", "un_cop", "bucle", "bucle", "un_cop", "un_cop"])
+
+    def test_durada_fos(self):
+        self.assertEqual(durada_fos(0), 0)
+        self.assertEqual(durada_fos(255), 10.0)
+        self.assertEqual(durada_fos(51), 2.0)
+
+    def test_dotze_noms(self):
+        self.assertEqual(len(NOMS_CANALS), 12)
+
+    def test_trama_amb_tots_els_canals_a_zero(self):
+        estat = EstatCanals()
+        trama = bytes(513)  # start code 0 + 512 canals a 0
+        for _ in range(3):
+            estat.alimenta(canals(trama, 1))
+        resum = estat.resum()
+        self.assertEqual(resum["visual"], 0)
+        self.assertEqual(resum["mode_imatge"], "stop")
+        self.assertEqual(resum["mode_efecte"], "un_cop")
+        self.assertEqual(resum["brillantor"], 0)
+        self.assertEqual(resum["volum_efectes"], 0)
+
+    def test_filtrats_esperen_tres_trames_i_immediats_no(self):
+        estat = EstatCanals()
+        vals = [3, 150, 200, 51, 100, 4, 70, 90, 255, 7, 30, 100]
+        estat.alimenta(vals)
+        self.assertIsNone(estat.visual)
+        self.assertIsNone(estat.valor("mode_imatge"))
+        self.assertEqual(estat.valor("brillantor"), 200)
+        self.assertEqual(estat.valor("volum_so"), 90)
+        estat.alimenta(vals)
+        estat.alimenta(vals)
+        self.assertEqual(estat.resum(), {
+            "visual": 3, "mode_imatge": "bucle", "brillantor": 200, "fos_imatge": 51,
+            "volum_video": 100, "audio": 4, "mode_so": "un_cop", "volum_so": 90,
+            "fos_audio": 255, "efecte": 7, "volum_efectes": 30, "mode_efecte": "bucle",
+        })
+
+    def test_fader_dins_del_mateix_mode_no_es_un_canvi(self):
+        estat = EstatCanals()
+        vals = [1, 130] + [0] * 10
+        for _ in range(3):
+            estat.alimenta(vals)
+        self.assertEqual(estat.valor("mode_imatge"), "bucle")
+        # El fader es mou de 130 a 140, sempre dins del tram de bucle.
+        for valor in range(131, 141):
+            estat.alimenta([1, valor] + [0] * 10)
+            self.assertEqual(estat.valor("mode_imatge"), "bucle")
+        # Una sola trama errònia a 0 (stop) no canvia el mode.
+        estat.alimenta([1, 0] + [0] * 10)
+        self.assertEqual(estat.valor("mode_imatge"), "bucle")
+
+    def test_reinicia(self):
+        estat = EstatCanals()
+        for _ in range(3):
+            estat.alimenta([5] * 12)
+        estat.reinicia()
+        self.assertIsNone(estat.visual)
+        self.assertIsNone(estat.valor("brillantor"))

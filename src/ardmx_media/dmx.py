@@ -55,9 +55,27 @@ class LectorDMX:
         self.trama = bytearray()
         self.dins = False
         self.esc = 0
+        self.acumulat = {"trames": 0, "breaks": 0, "errors": 0, "descartades": 0, "bytes": 0}
+        self.n_bytes = 0
+        self.n_breaks = 0
+        self.n_errors = 0
+        self.n_trames = 0
+        self.n_descartades = 0
         self.reset_comptadors()
 
+    def totals(self):
+        """Comptadors des de l'inici, que no es posen a zero (per al monitor)."""
+        return {
+            "trames": self.acumulat["trames"] + self.n_trames,
+            "breaks": self.acumulat["breaks"] + self.n_breaks,
+            "errors": self.acumulat["errors"] + self.n_errors,
+            "descartades": self.acumulat["descartades"] + self.n_descartades,
+            "bytes": self.acumulat["bytes"] + self.n_bytes,
+        }
+
     def reset_comptadors(self):
+        """Posa a zero els comptadors de l'interval (els totals es conserven)."""
+        self.acumulat = self.totals()
         self.n_bytes = 0
         self.n_breaks = 0
         self.n_errors = 0
