@@ -5,3 +5,9 @@ venv/
 *.log
 *.tmp
 ardmx-black.ppm
+
+# Continguts de l'espectacle (no van al repositori)
+*.mp4
+*.jpg
+Estrella*
+.vscode/

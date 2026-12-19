@@ -1,6 +1,6 @@
 # Estat del projecte ARDMX Media
 
-Data: 17 de desembre de 2026
+Data: 19 de desembre de 2026
 
 ## Pas actual
 
@@ -26,10 +26,27 @@ Data: 17 de desembre de 2026
   Un vídeo 640×352 fa ~73 % de CPU; una foto, 0 %.
 - L'IPC desactiva els esdeveniments de mpv i descarta les respostes, perquè el sòcol no s'ompli.
 - `install.sh` crea `visual/`, `audio/` i `efectes/` amb propietat de l'usuari `xavier` (per copiar per `scp`).
-- Fitxers de prova provisionals a `visual/`: `01_prova_amb_so.mp4` (enllaç a `~/videos/MOVIE.mp4`, 1080p amb so), `02_prova_sense_so.mp4` (640×352 sense àudio), `03_prova_foto.png` (logo).
+- Fitxers de prova: vegeu «Targeta SD nova (19/12)».
 - Proves locals: 37, totes correctes.
 - **Validat a la pantalla (18/12):** canal 0 negre; 1 vídeo 1080p amb so per HDMI; 2 vídeo sense so (el fitxer de prova no té pista d'àudio, es va fer amb `ffmpeg -an`); 3 foto fixa; 4 (sense fitxer) negre; el vídeo torna a començar sol en acabar; sense DMX la carta als 5 s.
 - En tornar el DMX després de la carta, el vídeo **torna a començar des del principi**. L'usuari ho accepta així; la pausa i la represa es faran al pas 4 amb el canal de mode.
+
+### Fotos grans (18/12)
+
+- La GPU de la Zero 2W (VideoCore IV) no admet textures de més de 2048 px: `03_estrella_reis.jpg` (2688×1512) es veia amb els colors trencats. Ara les fotos (`.jpg`, `.png`) es carreguen amb l'opció per fitxer `vf=[lavfi=[scale=1920:1080:force_original_aspect_ratio=decrease]]` (reducció per CPU, sense deformar). Els vídeos no canvien. Validat a la pantalla el 19/12.
+
+### Targeta SD nova (19/12)
+
+- **Què va passar:** un desplegament (`git archive | ssh tar`) es va tallar per un reinici a mitja transferència i va deixar `~/ardmx-media/carta.png` truncada; `install.sh` la va copiar a `/opt`. Resultat: sense DMX no sortia la carta (negre, o la consola). A més, la Pi va deixar d'obtenir adreça per DHCP: associada a la Wi-Fi (el router la veia a -47 dBm) però sense IP, també després de reiniciar el router. Sense SSH ni teclat no es va poder diagnosticar: `systemd.run=` a `cmdline.txt` i `cloud-init` (canviant `instance_id`) no van executar res en aquest sistema.
+- **Solució:** targeta nova amb Raspberry Pi OS Lite 64 bits (trixie, imatge del 18/12/2026) gravada amb Raspberry Pi Imager: hostname `ardmxvideo`, usuari `xavier`, clau SSH del PC, Wi-Fi `wifi_xmila24`, país ES. Amb la targeta nova la Wi-Fi va bé (192.168.1.105, `throttled=0x0`): el maquinari està bé. La targeta vella es guarda sense tocar (marcada «ARDMX vella»); a la seva partició `bootfs` hi queden `user-data`/`meta-data` originals restaurats i `cmdline.txt` amb la consola a tty1.
+- **Configuració aplicada a la targeta nova** (còpies `*.ardmx-backup-original` a `/boot/firmware/`):
+  - `config.txt`: `enable_uart=1` (ja hi era) i `dtoverlay=miniuart-bt` a `[all]`. `/dev/serial0` → `ttyAMA0`.
+  - `cmdline.txt`: `console=tty3 root=PARTUUID=315f8664-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=ES video=HDMI-A-1:1920x1080@60D quiet logo.nologo vt.global_cursor_default=0 loglevel=3` (sense `console=serial0`, que ocuparia la UART del DMX).
+  - Emmascarats `serial-getty@ttyAMA0`, `serial-getty@ttyS0` i `getty@tty1`.
+  - Projecte desplegat i `sudo ./install.sh`. `ardmx-weston` i `ardmx-video` no existeixen a la targeta nova.
+- **Visuals:** `01_movie.mp4` (1080p amb so), `02_video_20220718_sense_so.mp4` (sense àudio, `ffmpeg -c copy -an`), `03_estrella_reis.jpg`. Els originals són a la carpeta del projecte al PC (no al repositori).
+- **Validat a la pantalla (19/12):** carta sense DMX i en perdre'l, negre amb 0, vídeos 1 i 2, foto 3.
+- **Lliçó:** després d'un desplegament interromput, comprovar el `md5sum` de tots els fitxers (no només el que ha canviat) abans de tornar a executar `install.sh`.
 
 ### So per HDMI
 

@@ -4,7 +4,9 @@ Projecte per rebre DMX512 per UART i reproduir vídeo i so en una Raspberry Pi Z
 
 ## Dispositiu
 
-- SSH: `xavier@ardmxvideo.local` (autenticació SSH sense contrasenya).
+- SSH: `xavier@ardmxvideo.local` (autenticació SSH sense contrasenya). Si el nom no es resol, `xavier@192.168.1.105`.
+- Targeta SD nova des del 19/12/2026 (la vella es guarda sense tocar; vegeu `ESTAT_PROJECTE.md`).
+- Després d'un desplegament interromput, comprova el `md5sum` de tots els fitxers abans de tornar a executar `install.sh`.
 - Directori de desplegament: `~/ardmx-media` i instal·lació a `/opt/ardmx-media`.
 - Sistema: Raspberry Pi OS / Debian; fitxer d'arrencada actiu: `/boot/firmware/config.txt`.
 - Els scripts fan servir `/dev/serial0`; el port ha de ser la UART PL011 (`/dev/ttyAMA0`).
@@ -25,19 +27,13 @@ Projecte per rebre DMX512 per UART i reproduir vídeo i so en una Raspberry Pi Z
 - Sense Weston ni cap compositor: `ardmx-media.service` arrenca un sol `mpv --vo=gpu --gpu-context=drm --drm-connector=HDMI-A-1 --hwdec=no`, controlat per IPC a `/run/ardmx-media/mpv.sock`.
 - La carta d'ajust és `/opt/ardmx-media/carta.png` (es genera al PC amb `generar_carta.py`). Només surt sense DMX; amb DMX la pantalla és negra.
 - Només un procés pot tenir la pantalla DRM: abans de provar un `mpv` a mà, atura `ardmx-media.service`.
-- `ardmx-weston.service` i `ardmx-video.service` queden instal·lats però desactivats.
 - Per què `vo=gpu` i `hwdec=no`: a la Zero 2W, `--vo=drm` o `--hwdec=v4l2m2m-copy` perden la meitat de les imatges d'un vídeo 1080p30; `vo=gpu` amb descodificació per CPU el reprodueix sense pèrdues (~165 % CPU).
 - Continguts: `/srv/ardmx-media/visual/` (`.mp4`, `.jpg`, `.png`), numerats pel prefix del nom. La llista es llegeix en arrencar el servei: després de copiar fitxers, `sudo systemctl restart ardmx-media`.
 
-## Tornar al prototip antic (rollback)
+## Configuració d'arrencada (rollback)
 
-```bash
-sudo systemctl disable --now ardmx-media.service
-sudo systemctl enable --now ardmx-weston.service ardmx-video.service
-```
+A la targeta nova no hi ha el prototip antic (Weston). Les còpies originals de la imatge són a `/boot/firmware/*.ardmx-backup-original`.
 
-Per tornar a ARDMX Media: `sudo systemctl disable --now ardmx-weston.service ardmx-video.service && sudo systemctl enable --now ardmx-media.service`.
+Per tornar a veure la consola a l'arrencada (i la consola sèrie de sèrie, que ocupa la UART del DMX): `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-original /boot/firmware/cmdline.txt && sudo reboot`.
 
-Per tornar a veure la consola a l'arrencada: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-before-tty3 /boot/firmware/cmdline.txt && sudo reboot` (consola a tty1 amb `quiet`) o `...backup-before-quiet` (sense `quiet`).
-
-Per retirar el mode HDMI forçat: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-carta-backup-before-hdmi /boot/firmware/cmdline.txt && sudo reboot`.
+Si la Pi no respon per SSH: treure la targeta i, des del PC, copiar a la partició `bootfs` `cmdline.txt.ardmx-backup-original` sobre `cmdline.txt`.

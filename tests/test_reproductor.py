@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "src"))
 
-from ardmx_media.reproductor import Pantalla, arguments_mpv
+from ardmx_media.reproductor import OPCIONS_FOTO, Pantalla, arguments_mpv, ordre_fitxer
 
 
 class ProvesPantalla(unittest.TestCase):
@@ -50,6 +50,15 @@ class ProvesPantalla(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 pantalla.iniciar()
             self.assertFalse(pantalla.viu())
+
+
+    def test_foto_es_redueix(self):
+        for ruta in ("/v/03_estrella.jpg", "/v/04_cel.PNG"):
+            self.assertEqual(ordre_fitxer(ruta), ["loadfile", ruta, "replace", -1, OPCIONS_FOTO])
+        self.assertIn("1920:1080", OPCIONS_FOTO)
+
+    def test_video_sense_filtre(self):
+        self.assertEqual(ordre_fitxer("/v/01_pastors.mp4"), ["loadfile", "/v/01_pastors.mp4", "replace"])
 
 
 if __name__ == "__main__":

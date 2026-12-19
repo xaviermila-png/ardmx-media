@@ -11,6 +11,13 @@ RUTA_NEGRA = "/var/lib/ardmx-media/negra.ppm"
 RUTA_CARTA = "/opt/ardmx-media/carta.png"
 RUTA_SOCL = "/run/ardmx-media/mpv.sock"
 
+EXTENSIONS_FOTO = (".jpg", ".png")
+# La GPU de la Zero 2W (VideoCore IV) no admet textures de més de 2048 px:
+# una foto més gran es veu amb els colors trencats. Les fotos es redueixen
+# per CPU (un sol cop, és una imatge fixa) a 1920x1080 com a màxim, sense
+# deformar-les. L'opció és només per a aquest fitxer: no afecta els vídeos.
+OPCIONS_FOTO = "vf=[lavfi=[scale=1920:1080:force_original_aspect_ratio=decrease]]"
+
 
 def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL):
     """Construeix les opcions del reproductor DRM permanent."""
@@ -37,6 +44,14 @@ def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL):
         f"--input-ipc-server={ruta_socl}",
         ruta_carta,
     ]
+
+
+def ordre_fitxer(ruta):
+    """Ordre IPC per carregar un fitxer; les fotos amb el filtre de reducció."""
+    if os.path.splitext(ruta)[1].lower() in EXTENSIONS_FOTO:
+        # loadfile <fitxer> <mode> <índex> <opcions> (mpv >= 0.38)
+        return ["loadfile", ruta, "replace", -1, OPCIONS_FOTO]
+    return ["loadfile", ruta, "replace"]
 
 
 class Pantalla:
@@ -115,7 +130,7 @@ class Pantalla:
 
     def mostrar_fitxer(self, ruta):
         """Carrega un vídeo (en bucle per --loop-file) o una foto (fixa)."""
-        self.ordre("loadfile", ruta, "replace")
+        self.ordre(*ordre_fitxer(ruta))
 
     def aturar(self):
         if self.connexio is not None:
