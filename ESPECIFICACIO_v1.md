@@ -2,7 +2,7 @@
 
 Aquest document descriu què ha de fer la primera versió del programari de l'ARDMX Media. És la referència per desenvolupar-la. Si alguna cosa no queda clara o hi ha una decisió que no està aquí, **pregunta abans d'implementar-la**.
 
-**Canvis del 18/12/2026:** bloc reservat 451–510 per a cinc mòduls; Base+11 passa a ser el mode de l'efecte; efectes `.mp4` (la imatge només si el Visual és 0); el mode "un cop" es queda a l'última imatge; reducció automàtica de fotos grans.
+**Canvis del 18/12/2026:** bloc reservat 451–510 per a cinc mòduls; Base+11 passa a ser el mode de l'efecte; efectes `.mp4` (la imatge només si el Visual és 0); el mode "un cop" es queda a l'última imatge; reducció automàtica de fotos grans. **Canvi del 19/12:** nou ordre dels modes (0–63 bucle · 64–127 un cop · 128–191 pausa · 192–255 stop), perquè amb el mode a 0 el vídeo es vegi; regles de canvi entre modes.
 
 ## 1. Context
 
@@ -99,7 +99,7 @@ El mòdul ocupa **12 canals** a partir de l'adreça base. És un múltiple de 3,
 | Canal | Capa | Funció | Valors |
 |---|---|---|---|
 | Base+0 | Imatge | **Visual** | 0 = cap (negre) · 1–255 = vídeo o foto amb aquest número |
-| Base+1 | Imatge | Mode | 0–63 stop · 64–127 reprodueix un cop · 128–191 bucle · 192–255 pausa |
+| Base+1 | Imatge | Mode | 0–63 bucle · 64–127 reprodueix un cop · 128–191 pausa · 192–255 stop |
 | Base+2 | Imatge | Brillantor | 0 = negre · 255 = imatge original |
 | Base+3 | Imatge | Durada del fos | 0 = canvi directe · 255 = 10 s (lineal) |
 | Base+4 | Imatge | Volum del so del vídeo | 0 = silenci · 255 = màxim |
@@ -118,9 +118,13 @@ Amb 12 canals, l'adreça base màxima és la 501. Per a pessebres amb diversos m
 - **Filtre de canvis:** el visual, l'àudio, els dos modes i l'efecte només canvien quan el valor nou s'ha repetit en **3 trames seguides**. Així una trama errònia no canvia res. Brillantor i volums s'apliquen de seguida.
 - **Visual inexistent:** si el número no correspon a cap fitxer, es comporta com el 0 (negre) i s'anota al registre.
 - **Vídeos:**
-  - **Stop:** pantalla negra i el so del vídeo en silenci, però el visual queda seleccionat. En passar a play o bucle, comença des del principi.
+  - **Per defecte (mode a 0) el vídeo va en bucle**, perquè els canals de l'ARDMX valen 0 si no es programen: posant només el Visual, ja es veu.
+  - **Bucle:** es repeteix sense parar.
+  - **Stop:** pantalla negra i el so del vídeo en silenci, però el visual queda seleccionat. En passar a un cop o bucle, comença des del principi. De stop a pausa: continua negre.
   - **Reprodueix un cop:** en acabar, **es queda a l'última imatge** (per exemple, l'estel aturat sobre la cova) fins que canviï el visual o el mode. El so del vídeo s'acaba. Amb mpv, `keep-open`.
-  - **Pausa:** congela la imatge i atura el so del vídeo. En tornar a play o bucle, continua des d'on era.
+  - **Pausa:** congela la imatge i atura el so del vídeo. En tornar a un cop o bucle, continua des d'on era.
+  - **D'un cop a bucle:** si el vídeo encara es reprodueix, continua sense tall i en acabar torna a començar; si ja havia acabat (aturat a l'última imatge), torna a començar des del principi en bucle.
+  - **Visual nou:** el fitxer nou sempre comença des del principi, amb el mode del moment. En stop, negre. En pausa, es carrega i es queda aturat a la primera imatge.
 - **Fotos:** la foto es queda a la pantalla mentre el canal la seleccioni, en qualsevol mode excepte stop (negre).
 - **Canvi de visual amb fos:** amb el canal de fos > 0, fa un fos a negre del visual actual (imatge i so del vídeo) i un fos d'entrada del nou, cadascun amb la meitat de la durada. No cal fos encadenat entre dos vídeos: la Zero 2W no en té prou potència.
 - **Brillantor:** 0 ha de ser **negre pur** i 255 la imatge sense tocar. Ha de ser fluid, sense batzegades i sense carregar massa la CPU. Tria tu el mètode (propietats de l'mpv, filtre, capa superposada...) i explica'm per què l'has triat.
