@@ -4,7 +4,7 @@ Data: 19 de desembre de 2026
 
 ## Pas actual
 
-**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). **Pas 3 desplegat el 19/12/2026, pendent de validació per l'usuari** (vegeu «Pas 3»).
+**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). **Pas 3 validat per l'usuari el 19/12/2026** amb el monitor i l'app ARDMX (etiqueta `pas3-validat`). En curs: pas 4.
 
 - Subpas 1 (17/12): un `mpv` llançat a mà mostra `carta.png` per HDMI; validat visualment.
 - Subpas 2b (18/12, validat): `ardmx-media.service` sense Weston, un sol `mpv` amb IPC. Amb DMX negre; sense DMX la carta als 5 s; el projector es recupera; el reinici sense DMX mostra la carta.
@@ -80,7 +80,7 @@ Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-con
 
 ## Pas 3: 12 canals, filtre i monitor (19/12/2026)
 
-Desplegat a la Pi (commits `c58d9c2` i `677be25`); pendent que l'usuari ho validi amb l'app ARDMX.
+Desplegat a la Pi (commits `c58d9c2` i `677be25`). **Validat per l'usuari el 19/12/2026**: amb valors diferents als 12 canals, el monitor mostrava els valors rebuts i els aplicats correctes (modes, fosos en segons), 39,5 trames/s sense errors, i pantalla negra amb un visual sense fitxer (185).
 
 - `canals.py`: `EstatCanals` descodifica els 12 canals de la secció 5 de l'especificació.
   - Passen pel filtre de 3 trames: visual, àudio, efecte i els tres modes. Els modes es filtren ja descodificats (stop / un cop / bucle / pausa; efecte: un cop / bucle), perquè moure un fader dins del mateix tram no és un canvi.
@@ -151,7 +151,7 @@ Hipòtesi:
 
 ## Què falta (v1)
 
-- Pas 3: desplegat, pendent de validació.
+- Pas 3: validat.
 - Pas 4: modes de reproducció i brillantor. Pas 5: fosos. Pas 6: so pel DAC.
 - Pas 9: sistema de només lectura (protegeix la targeta dels talls de corrent). Cal confirmació de l'usuari abans de fer-lo.
 
@@ -163,8 +163,7 @@ Hipòtesi:
 
 ## Següent acció
 
-1. Validar el pas 3 amb el monitor i l'app ARDMX.
-2. Pas 4: capa d'imatge amb els 4 modes.
+1. Pas 4: capa d'imatge amb els 4 modes.
 
 ## Rollback
 
