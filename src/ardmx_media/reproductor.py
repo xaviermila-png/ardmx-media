@@ -23,9 +23,11 @@ OPCIONS_FOTO = "vf=[lavfi=[scale=1920:1080:force_original_aspect_ratio=decrease]
 # Si el monitor o el projector estan apagats quan arrenca l'mpv, la Pi no rep
 # l'EDID i el mode «preferit» del kernel és un de petit (1024x768): la imatge
 # surt amb franges i deformada fins que es reinicia. Per això es demana sempre
-# 1920x1080 (el kernel l'ofereix per `video=HDMI-A-1:1920x1080@60D` de cmdline.txt).
+# 1920x1080. Sense EDID, el kernel només l'ofereix gràcies a
+# `video=HDMI-A-1:1920x1080MR@60D` de cmdline.txt (CVT amb blanking reduït,
+# 138,5 MHz): el 1920x1080 sense «MR» (172,8 MHz) la Zero 2W el rebutja.
 MODE_DRM = "1920x1080"
-TEMPS_VO = 5.0  # segons màxims perquè l'mpv mostri la carta
+TEMPS_VO = 15.0  # segons màxims perquè l'mpv mostri la carta (a l'arrencada triga més)
 
 
 def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL, mode_drm=MODE_DRM):
