@@ -1,0 +1,253 @@
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "src"))
+
+from ardmx_media.imatge import CapaImatge
+
+A = "/srv/ardmx-media/visual/01_a.mp4"
+B = "/srv/ardmx-media/visual/02_b.mp4"
+FOTO = "/srv/ardmx-media/visual/03_foto.jpg"
+CARTA = ("carta", None)
+NEGRE = ("negre", None)
+
+
+def fitxer(ruta):
+    return ("fitxer", ruta)
+
+
+class PantallaSimulada:
+    """Registra les ordres i imita l'estat de l'mpv que importa a la capa."""
+
+    def __init__(self):
+        self.ordres = []
+        self.acabat = False
+        self.pausa = False
+        self.bucle = True
+        self.fitxer = "carta"
+        self.posicio = 0
+
+    def mostrar_carta(self):
+        self.ordres.append("carta")
+        self.fitxer = "carta"
+
+    def mostrar_negra(self):
+        self.ordres.append("negra")
+        self.fitxer = "negra"
+
+    def carregar(self, ruta, bucle, pausa):
+        self.ordres.append(("carregar", ruta, bucle, pausa))
+        self.fitxer, self.bucle, self.pausa = ruta, bucle, pausa
+        self.posicio, self.acabat = 0, False
+
+    def posar_bucle(self, bucle):
+        self.ordres.append(("bucle", bucle))
+        self.bucle = bucle
+
+    def posar_pausa(self, pausa):
+        self.ordres.append(("pausa", pausa))
+        self.pausa = pausa
+
+    def ha_acabat(self):
+        return self.acabat
+
+    def reiniciar_en_bucle(self):
+        self.ordres.append("reiniciar")
+        self.bucle, self.pausa, self.posicio, self.acabat = True, False, 0, False
+
+    def avança(self, segons):
+        """Simula que el vídeo es reprodueix un temps."""
+        if not self.pausa:
+            self.posicio += segons
+
+    def buida(self):
+        ordres, self.ordres = self.ordres, []
+        return ordres
+
+
+class ProvesCapaImatge(unittest.TestCase):
+    def setUp(self):
+        self.pantalla = PantallaSimulada()
+        self.capa = CapaImatge(self.pantalla)
+
+    def aplica(self, objectiu, mode):
+        self.capa.actualitza(objectiu, mode)
+        return self.pantalla.buida()
+
+    # --- Modes bàsics -----------------------------------------------------
+
+    def test_mode_a_zero_es_bucle(self):
+        # Amb el canal de mode a 0 (bucle) i només el visual programat, es veu.
+        self.assertEqual(self.aplica(fitxer(A), "bucle"), [("carregar", A, True, False)])
+
+    def test_mode_sense_valor_estable_es_bucle(self):
+        self.assertEqual(self.aplica(fitxer(A), None), [("carregar", A, True, False)])
+
+    def test_un_cop(self):
+        self.assertEqual(self.aplica(fitxer(A), "un_cop"), [("carregar", A, False, False)])
+
+    def test_stop_es_negre(self):
+        self.assertEqual(self.aplica(fitxer(A), "stop"), ["negra"])
+        self.assertEqual(self.capa.mostrant, NEGRE)
+
+    def test_sense_canvis_no_envia_res(self):
+        self.aplica(fitxer(A), "bucle")
+        self.assertEqual(self.aplica(fitxer(A), "bucle"), [])
+
+    def test_carta_i_negre(self):
+        self.assertEqual(self.aplica(CARTA, "bucle"), [])  # l'mpv ja arrenca amb la carta
+        self.assertEqual(self.aplica(NEGRE, "bucle"), ["negra"])
+        self.assertEqual(self.aplica(CARTA, "bucle"), ["carta"])
+
+    # --- Pausa ------------------------------------------------------------
+
+    def test_pausa_i_continua_des_don_era(self):
+        self.aplica(fitxer(A), "bucle")
+        self.pantalla.avança(5)
+        self.assertEqual(self.aplica(fitxer(A), "pausa"), [("pausa", True)])
+        self.pantalla.avança(5)
+        self.assertEqual(self.pantalla.posicio, 5)
+        self.assertEqual(self.aplica(fitxer(A), "bucle"), [("bucle", True), ("pausa", False)])
+        self.assertEqual(self.pantalla.posicio, 5)  # no torna a començar
+
+    def test_de_pausa_a_un_cop_continua(self):
+        self.aplica(fitxer(A), "bucle")
+        self.pantalla.avança(3)
+        self.aplica(fitxer(A), "pausa")
+        self.assertEqual(self.aplica(fitxer(A), "un_cop"), [("bucle", False), ("pausa", False)])
+        self.assertEqual(self.pantalla.posicio, 3)
+
+    # --- Stop -------------------------------------------------------------
+
+    def test_de_stop_a_bucle_comenca_des_del_principi(self):
+        self.aplica(fitxer(A), "bucle")
+        self.pantalla.avança(7)
+        self.assertEqual(self.aplica(fitxer(A), "stop"), ["negra"])
+        self.assertEqual(self.aplica(fitxer(A), "bucle"), [("carregar", A, True, False)])
+        self.assertEqual(self.pantalla.posicio, 0)
+
+    def test_de_stop_a_un_cop_comenca_des_del_principi(self):
+        self.aplica(fitxer(A), "stop")
+        self.assertEqual(self.aplica(fitxer(A), "un_cop"), [("carregar", A, False, False)])
+
+    def test_de_stop_a_pausa_continua_negre(self):
+        self.aplica(fitxer(A), "bucle")
+        self.aplica(fitxer(A), "stop")
+        self.assertEqual(self.aplica(fitxer(A), "pausa"), [])
+        self.assertEqual(self.capa.mostrant, NEGRE)
+        # I de pausa a bucle: comença des del principi.
+        self.assertEqual(self.aplica(fitxer(A), "bucle"), [("carregar", A, True, False)])
+
+    def test_stop_amb_visual_nou_queda_negre(self):
+        self.aplica(fitxer(A), "stop")
+        self.assertEqual(self.aplica(fitxer(B), "stop"), [])
+        self.assertEqual(self.aplica(fitxer(B), "pausa"), [])  # de stop a pausa: negre
+
+    # --- D'un cop a bucle -------------------------------------------------
+
+    def test_dun_cop_a_bucle_mentre_es_reprodueix_continua_sense_tall(self):
+        self.aplica(fitxer(A), "un_cop")
+        self.pantalla.avança(4)
+        self.assertEqual(self.aplica(fitxer(A), "bucle"), [("bucle", True), ("pausa", False)])
+        self.assertEqual(self.pantalla.posicio, 4)
+
+    def test_dun_cop_acabat_a_bucle_torna_a_comencar(self):
+        self.aplica(fitxer(A), "un_cop")
+        self.pantalla.avança(30)
+        self.pantalla.acabat = True  # aturat a l'última imatge
+        self.assertEqual(self.aplica(fitxer(A), "bucle"), ["reiniciar"])
+        self.assertEqual(self.pantalla.posicio, 0)
+        self.assertTrue(self.pantalla.bucle)
+
+    def test_un_cop_acabat_es_queda_a_lultima_imatge(self):
+        self.aplica(fitxer(A), "un_cop")
+        self.pantalla.acabat = True
+        # Mentre no canviï res, no s'envia cap ordre (keep-open la manté).
+        self.assertEqual(self.aplica(fitxer(A), "un_cop"), [])
+
+    def test_de_bucle_a_un_cop(self):
+        self.aplica(fitxer(A), "bucle")
+        self.assertEqual(self.aplica(fitxer(A), "un_cop"), [("bucle", False), ("pausa", False)])
+
+    # --- Visual nou -------------------------------------------------------
+
+    def test_visual_nou_comenca_des_del_principi(self):
+        self.aplica(fitxer(A), "bucle")
+        self.pantalla.avança(9)
+        self.assertEqual(self.aplica(fitxer(B), "bucle"), [("carregar", B, True, False)])
+        self.assertEqual(self.pantalla.posicio, 0)
+
+    def test_visual_nou_en_pausa_es_queda_a_la_primera_imatge(self):
+        self.aplica(fitxer(A), "bucle")
+        self.aplica(fitxer(A), "pausa")
+        self.assertEqual(self.aplica(fitxer(B), "pausa"), [("carregar", B, False, True)])
+        # En passar a bucle, comença des de la primera imatge.
+        self.assertEqual(self.aplica(fitxer(B), "bucle"), [("bucle", True), ("pausa", False)])
+        self.assertEqual(self.pantalla.posicio, 0)
+
+    def test_visual_nou_en_un_cop(self):
+        self.aplica(fitxer(A), "bucle")
+        self.assertEqual(self.aplica(fitxer(B), "un_cop"), [("carregar", B, False, False)])
+
+    def test_visual_nou_en_pausa_despres_del_negre(self):
+        self.aplica(NEGRE, "pausa")
+        self.assertEqual(self.aplica(fitxer(A), "pausa"), [("carregar", A, False, True)])
+
+    def test_tornar_al_mateix_visual_el_torna_a_comencar(self):
+        self.aplica(fitxer(A), "bucle")
+        self.aplica(fitxer(B), "bucle")
+        self.assertEqual(self.aplica(fitxer(A), "bucle"), [("carregar", A, True, False)])
+
+    # --- Fotos ------------------------------------------------------------
+
+    def test_foto_en_tots_els_modes_excepte_stop(self):
+        for mode in ("bucle", "un_cop", "pausa"):
+            capa = CapaImatge(PantallaSimulada())
+            capa.actualitza(fitxer(FOTO), mode)
+            self.assertEqual(capa.mostrant, fitxer(FOTO), mode)
+        self.assertEqual(self.aplica(fitxer(FOTO), "stop"), ["negra"])
+
+    def test_foto_de_un_cop_a_bucle_no_es_recarrega(self):
+        self.aplica(fitxer(FOTO), "un_cop")
+        ordres = self.aplica(fitxer(FOTO), "bucle")
+        self.assertNotIn("negra", ordres)
+        self.assertFalse(any(isinstance(o, tuple) and o[0] == "carregar" for o in ordres))
+
+    # --- Sense DMX --------------------------------------------------------
+
+    def test_carta_i_tornada_del_dmx_comenca_des_del_principi(self):
+        self.aplica(fitxer(A), "bucle")
+        self.pantalla.avança(12)
+        self.assertEqual(self.aplica(CARTA, "bucle"), ["carta"])
+        self.assertEqual(self.aplica(fitxer(A), "bucle"), [("carregar", A, True, False)])
+        self.assertEqual(self.pantalla.posicio, 0)
+
+    def test_tornada_del_dmx_en_pausa_primera_imatge(self):
+        self.aplica(fitxer(A), "stop")
+        self.aplica(CARTA, "stop")
+        self.assertEqual(self.aplica(fitxer(A), "pausa"), [("carregar", A, False, True)])
+
+    # --- Errors de l'mpv --------------------------------------------------
+
+    def test_error_es_reintenta(self):
+        class PantallaQueFalla(PantallaSimulada):
+            fallades = 1
+
+            def carregar(self, ruta, bucle, pausa):
+                if self.fallades:
+                    self.fallades -= 1
+                    raise ConnectionError("mpv no respon")
+                super().carregar(ruta, bucle, pausa)
+
+        pantalla = PantallaQueFalla()
+        capa = CapaImatge(pantalla)
+        with self.assertRaises(ConnectionError):
+            capa.actualitza(fitxer(A), "bucle")
+        self.assertEqual(capa.mostrant, CARTA)
+        capa.actualitza(fitxer(A), "bucle")
+        self.assertEqual(capa.mostrant, fitxer(A))
+
+
+if __name__ == "__main__":
+    unittest.main()

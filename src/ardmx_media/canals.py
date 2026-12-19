@@ -63,14 +63,18 @@ FOS_MAXIM = 10.0  # segons amb el canal de fos a 255
 
 
 def mode_reproduccio(valor):
-    """Mode de la capa d'imatge o de so: stop, un_cop, bucle o pausa."""
+    """Mode de la capa d'imatge o de so (ordre del 19/12/2026).
+
+    0–63 bucle · 64–127 un cop · 128–191 pausa · 192–255 stop. Amb el canal
+    a 0 (sense programar) el vídeo es veu en bucle.
+    """
     if valor < 64:
-        return "stop"
+        return "bucle"
     if valor < 128:
         return "un_cop"
     if valor < 192:
-        return "bucle"
-    return "pausa"
+        return "pausa"
+    return "stop"
 
 
 def mode_efecte(valor):

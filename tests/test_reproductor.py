@@ -36,6 +36,8 @@ class ProvesPantalla(unittest.TestCase):
         self.assertIn("--input-ipc-server=/run/ardmx-media/mpv.sock", args)
         # Vídeos en bucle i amb so (subpas 2c)
         self.assertIn("--loop-file=inf", args)
+        # Mode un cop: es queda a l'última imatge (pas 4)
+        self.assertIn("--keep-open=yes", args)
         self.assertNotIn("--audio=no", args)
         # Sense Weston: cap opció de Wayland
         self.assertFalse(any("wayland" in arg for arg in args))

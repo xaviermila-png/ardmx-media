@@ -32,7 +32,11 @@ def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL):
         "--drm-connector=HDMI-A-1",
         "--fs",
         "--image-display-duration=inf",
+        # La carta arrenca en bucle; després la capa d'imatge decideix el bucle
+        # de cada vídeo (bucle o un cop) amb la propietat loop-file.
         "--loop-file=inf",
+        # Mode «un cop»: en acabar, el vídeo es queda a l'última imatge.
+        "--keep-open=yes",
         "--idle=yes",
         "--no-osc",
         "--osd-level=0",
@@ -62,6 +66,7 @@ class Pantalla:
         self.ruta_socl = ruta_socl
         self.proc = None
         self.connexio = None
+        self._peticio = 0
 
     def generar_negra(self):
         os.makedirs(os.path.dirname(self.ruta_negra), exist_ok=True)
@@ -112,6 +117,41 @@ class Pantalla:
         missatge = json.dumps({"command": list(args)}) + "\n"
         self.connexio.sendall(missatge.encode("utf-8"))
 
+    def consulta(self, propietat, temps_maxim=0.5):
+        """Llegeix una propietat de l'mpv i n'espera la resposta."""
+        if self.connexio is None:
+            raise RuntimeError("Pantalla no està iniciada")
+        self._buida()
+        self._peticio += 1
+        id_peticio = self._peticio
+        missatge = json.dumps({"command": ["get_property", propietat],
+                               "request_id": id_peticio}) + "\n"
+        self.connexio.sendall(missatge.encode("utf-8"))
+        limit = time.monotonic() + temps_maxim
+        pendent = b""
+        while time.monotonic() < limit:
+            self.connexio.settimeout(max(limit - time.monotonic(), 0.01))
+            try:
+                dades = self.connexio.recv(4096)
+            except socket.timeout:
+                break
+            finally:
+                self.connexio.settimeout(None)
+            if not dades:
+                raise ConnectionError("mpv ha tancat el sòcol IPC")
+            pendent += dades
+            while b"\n" in pendent:
+                linia, pendent = pendent.split(b"\n", 1)
+                try:
+                    resposta = json.loads(linia)
+                except ValueError:
+                    continue
+                if resposta.get("request_id") == id_peticio:
+                    if resposta.get("error") != "success":
+                        raise RuntimeError(f"mpv: {propietat}: {resposta.get('error')}")
+                    return resposta.get("data")
+        raise TimeoutError(f"mpv no respon la propietat {propietat}")
+
     def _buida(self):
         """Descarta les respostes pendents de mpv sense bloquejar."""
         while True:
@@ -129,8 +169,34 @@ class Pantalla:
         self.ordre("loadfile", self.ruta_carta, "replace")
 
     def mostrar_fitxer(self, ruta):
-        """Carrega un vídeo (en bucle per --loop-file) o una foto (fixa)."""
+        """Carrega un vídeo o una foto amb el bucle i la pausa del moment."""
         self.ordre(*ordre_fitxer(ruta))
+
+    def carregar(self, ruta, bucle, pausa):
+        """Carrega un fitxer des del principi: en bucle o un cop, i pausat o no.
+
+        La pausa i el bucle es fixen abans del loadfile perquè el fitxer nou ja
+        arrenqui així (en pausa es queda a la primera imatge).
+        """
+        self.posar_pausa(pausa)
+        self.posar_bucle(bucle)
+        self.mostrar_fitxer(ruta)
+
+    def posar_bucle(self, bucle):
+        self.ordre("set_property", "loop-file", "inf" if bucle else "no")
+
+    def posar_pausa(self, pausa):
+        self.ordre("set_property", "pause", bool(pausa))
+
+    def ha_acabat(self):
+        """True si el fitxer actual ha arribat al final (un cop, amb keep-open)."""
+        return bool(self.consulta("eof-reached"))
+
+    def reiniciar_en_bucle(self):
+        """Torna a començar el fitxer actual des del principi, en bucle."""
+        self.posar_bucle(True)
+        self.ordre("seek", 0, "absolute")
+        self.posar_pausa(False)
 
     def aturar(self):
         if self.connexio is not None:

@@ -72,7 +72,7 @@ from ardmx_media.canals import (
 class ProvesDescodificacio(unittest.TestCase):
     def test_modes_de_reproduccio(self):
         self.assertEqual([mode_reproduccio(v) for v in (0, 63, 64, 127, 128, 191, 192, 255)],
-                         ["stop", "stop", "un_cop", "un_cop", "bucle", "bucle", "pausa", "pausa"])
+                         ["bucle", "bucle", "un_cop", "un_cop", "pausa", "pausa", "stop", "stop"])
 
     def test_mode_efecte(self):
         self.assertEqual([mode_efecte(v) for v in (0, 63, 64, 127, 128, 255)],
@@ -93,7 +93,7 @@ class ProvesDescodificacio(unittest.TestCase):
             estat.alimenta(canals(trama, 1))
         resum = estat.resum()
         self.assertEqual(resum["visual"], 0)
-        self.assertEqual(resum["mode_imatge"], "stop")
+        self.assertEqual(resum["mode_imatge"], "bucle")
         self.assertEqual(resum["mode_efecte"], "un_cop")
         self.assertEqual(resum["brillantor"], 0)
         self.assertEqual(resum["volum_efectes"], 0)
@@ -109,24 +109,24 @@ class ProvesDescodificacio(unittest.TestCase):
         estat.alimenta(vals)
         estat.alimenta(vals)
         self.assertEqual(estat.resum(), {
-            "visual": 3, "mode_imatge": "bucle", "brillantor": 200, "fos_imatge": 51,
+            "visual": 3, "mode_imatge": "pausa", "brillantor": 200, "fos_imatge": 51,
             "volum_video": 100, "audio": 4, "mode_so": "un_cop", "volum_so": 90,
             "fos_audio": 255, "efecte": 7, "volum_efectes": 30, "mode_efecte": "bucle",
         })
 
     def test_fader_dins_del_mateix_mode_no_es_un_canvi(self):
         estat = EstatCanals()
-        vals = [1, 130] + [0] * 10
+        vals = [1, 200] + [0] * 10
         for _ in range(3):
             estat.alimenta(vals)
-        self.assertEqual(estat.valor("mode_imatge"), "bucle")
-        # El fader es mou de 130 a 140, sempre dins del tram de bucle.
-        for valor in range(131, 141):
+        self.assertEqual(estat.valor("mode_imatge"), "stop")
+        # El fader es mou de 200 a 210, sempre dins del tram de stop.
+        for valor in range(201, 211):
             estat.alimenta([1, valor] + [0] * 10)
-            self.assertEqual(estat.valor("mode_imatge"), "bucle")
-        # Una sola trama errònia a 0 (stop) no canvia el mode.
+            self.assertEqual(estat.valor("mode_imatge"), "stop")
+        # Una sola trama errònia a 0 (bucle) no canvia el mode.
         estat.alimenta([1, 0] + [0] * 10)
-        self.assertEqual(estat.valor("mode_imatge"), "bucle")
+        self.assertEqual(estat.valor("mode_imatge"), "stop")
 
     def test_reinicia(self):
         estat = EstatCanals()

@@ -53,7 +53,7 @@ class ProvesMonitor(unittest.TestCase):
         text = "\n".join(monitor.pinta(self.estat(ara, 140), historial))
         self.assertIn("trames/s  40.0", text)
         self.assertIn("canals 451–462", text)
-        self.assertIn("bucle", text)          # mode d'imatge 130
+        self.assertIn("pausa", text)          # mode d'imatge 130
         self.assertIn("2.0 s", text)          # fos 51
         self.assertEqual(sum(1 for l in text.splitlines() if l.strip().startswith("+")), 12)
 

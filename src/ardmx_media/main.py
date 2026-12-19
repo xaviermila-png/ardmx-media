@@ -13,6 +13,7 @@ from .canals import EstatCanals, canals
 from .config import avisa_unica, llegir_config, adreca_dmx
 from .continguts import llista_visuals
 from .dmx import LectorDMX, obrir_port
+from .imatge import CapaImatge
 from .reproductor import Pantalla
 
 INTERVAL_ESTAT = 10
@@ -104,7 +105,7 @@ def bucle(principal=None):
     ult_config = time.monotonic()
     ultima_trama = None
     ha_rebut_dmx = False
-    mostrant = ("carta", None)  # mpv arrenca mostrant la carta
+    capa_imatge = CapaImatge(pantalla)
     error_pantalla = None
     visual_estable = None
 
@@ -146,27 +147,25 @@ def bucle(principal=None):
             carta_sense_dmx = config.getint("pantalla", "carta_sense_dmx")
             estat_dmx = estat_sense_dmx(ultima_trama, ara, carta_sense_dmx, ha_rebut_dmx)
             objectiu = pantalla_desitjada(estat_dmx, visual_estable, visuals)
-            if objectiu != mostrant:
-                try:
-                    if objectiu[0] == "carta":
-                        pantalla.mostrar_carta()
+            mode_imatge = estat_canals.valor("mode_imatge")
+            try:
+                if capa_imatge.actualitza(objectiu, mode_imatge):
+                    if capa_imatge.mostrant[0] == "carta":
                         logging.info("Sense DMX: mostro la carta d'ajust")
-                    elif objectiu[0] == "negre":
-                        pantalla.mostrar_negra()
-                        logging.debug("Pantalla negra")
                     else:
-                        pantalla.mostrar_fitxer(objectiu[1])
-                        logging.debug("Visual %d: %s", visual_estable, objectiu[1])
-                    mostrant = objectiu
-                    error_pantalla = None
-                except Exception as error:
-                    # S'anota una sola vegada; es reintenta a cada volta.
-                    if str(error) != error_pantalla:
-                        logging.error("No s'ha pogut canviar la pantalla: %s", error)
-                        error_pantalla = str(error)
+                        logging.debug("Pantalla: %s (mode %s)", capa_imatge.mostrant[1] or
+                                      capa_imatge.mostrant[0], capa_imatge.mode)
+                error_pantalla = None
+            except Exception as error:
+                # S'anota una sola vegada; es reintenta a cada volta.
+                if str(error) != error_pantalla:
+                    logging.error("No s'ha pogut canviar la pantalla: %s", error)
+                    error_pantalla = str(error)
 
             ara = time.monotonic()
-            text_pantalla = mostrant[0] if mostrant[0] != "fitxer" else os.path.basename(mostrant[1])
+            mostrant = capa_imatge.mostrant
+            text_pantalla = mostrant[0] if mostrant[0] != "fitxer" else (
+                f"{os.path.basename(mostrant[1])} ({capa_imatge.mode})")
             if ara - ult_publicacio >= INTERVAL_PUBLICACIO:
                 publicar_estat({
                     "t": time.time(),
