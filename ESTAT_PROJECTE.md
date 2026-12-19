@@ -41,7 +41,7 @@ Data: 19 de desembre de 2026
 - **Solució:** targeta nova amb Raspberry Pi OS Lite 64 bits (trixie, imatge del 18/12/2026) gravada amb Raspberry Pi Imager: hostname `ardmxvideo`, usuari `xavier`, clau SSH del PC, Wi-Fi `wifi_xmila24`, país ES. Amb la targeta nova la Wi-Fi va bé (192.168.1.105, `throttled=0x0`): el maquinari està bé. La targeta vella es guarda sense tocar (marcada «ARDMX vella»); a la seva partició `bootfs` hi queden `user-data`/`meta-data` originals restaurats i `cmdline.txt` amb la consola a tty1.
 - **Configuració aplicada a la targeta nova** (còpies `*.ardmx-backup-original` a `/boot/firmware/`):
   - `config.txt`: `enable_uart=1` (ja hi era) i `dtoverlay=miniuart-bt` a `[all]`. `/dev/serial0` → `ttyAMA0`.
-  - `cmdline.txt`: `console=tty3 root=PARTUUID=315f8664-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=ES video=HDMI-A-1:1920x1080@60D quiet logo.nologo vt.global_cursor_default=0 loglevel=3` (sense `console=serial0`, que ocuparia la UART del DMX).
+  - `cmdline.txt`: `console=tty3 root=PARTUUID=315f8664-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=ES video=HDMI-A-1:1920x1080MR@60D quiet logo.nologo vt.global_cursor_default=0 loglevel=3` (sense `console=serial0`, que ocuparia la UART del DMX).
   - Emmascarats `serial-getty@ttyAMA0`, `serial-getty@ttyS0` i `getty@tty1`.
   - Projecte desplegat i `sudo ./install.sh`. `ardmx-weston` i `ardmx-video` no existeixen a la targeta nova.
 - **Visuals:** `01_movie.mp4` (1080p amb so), `02_video_20220718_sense_so.mp4` (sense àudio, `ffmpeg -c copy -an`), `03_estrella_reis.jpg`. Els originals són a la carpeta del projecte al PC (no al repositori).
@@ -62,7 +62,7 @@ Data: 19 de desembre de 2026
 Línia actual a la **targeta nova** (19/12; una sola línia, sense salt final; també a `pi-config/cmdline.txt`):
 
 ```text
-console=tty3 root=PARTUUID=315f8664-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=ES video=HDMI-A-1:1920x1080@60D quiet logo.nologo vt.global_cursor_default=0 loglevel=3
+console=tty3 root=PARTUUID=315f8664-02 rootfstype=ext4 fsck.repair=yes rootwait cfg80211.ieee80211_regdom=ES video=HDMI-A-1:1920x1080MR@60D quiet logo.nologo vt.global_cursor_default=0 loglevel=3
 ```
 
 La de la targeta vella (PARTUUID `b7ae8210-02`) i les seves còpies són a `pi-config/antiga/`.
@@ -77,6 +77,18 @@ Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
 - El registre és volàtil (no hi ha journal persistent): no es pot veure l'arrencada anterior. Les hores del principi de l'arrencada són les que tenia desades `fake-hwclock`, i salten quan s'ajusta el rellotge per NTP.
 
 Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-config/README.md`. Les còpies `*.ardmx-backup-before-*` només existeixen a la targeta vella.
+
+## Franges negres amb el monitor apagat (19/12/2026)
+
+Problema (trobat per l'usuari en provar el pas 4): de vegades la imatge sortia amb franges negres a dalt i a baix, i més ampla. Després d'un reinici de la Pi amb el monitor encès es veia bé.
+
+- Causa: el monitor Samsung, quan es queda uns segons sense senyal (per exemple, quan el servei es reinicia i l'`mpv` s'atura), entra en repòs i deixa de donar l'EDID (`/sys/class/drm/card0-HDMI-A-1/edid` = 0 bytes). Sense EDID, el mode 1920×1080 de `video=HDMI-A-1:1920x1080@60D` el kernel el calcula amb GTF (172,8 MHz) i el vc4 de la Zero 2W el rebutja (`User-defined mode not supported`). Només queda 1024×768 com a mode preferit: l'`mpv` hi dibuixa la imatge amb franges i el monitor l'estira a 16:9.
+- Pot passar en un espectacle si el projector s'engega després de la Pi o si el servei es reinicia.
+- Solució (autoritzada per l'usuari el 19/12):
+  - `cmdline.txt`: `video=HDMI-A-1:1920x1080MR@60D` (CVT amb blanking reduït, 138,5 MHz, 59,98 Hz), que la Zero 2W sí que admet. Cal la `M`: amb `R` sol, el kernel continua fent servir GTF. Còpia prèvia: `/boot/firmware/cmdline.txt.ardmx-backup-before-rb` i `pi-config/cmdline.txt.backup-before-rb`.
+  - `reproductor.py`: l'`mpv` arrenca amb `--drm-mode=1920x1080`. Si en 15 s no té la sortida de vídeo configurada (`vo-configured`), es torna a engegar sense `--drm-mode`, perquè la pantalla no quedi mai sense control. Al registre: `Sortida de vídeo: 1920x1080`.
+  - Amb el monitor encès no canvia res: el primer mode 1920×1080 de la llista és el de l'EDID del monitor.
+- Comprovat: amb l'EDID a 0 bytes, el reinici del servei dona `Sortida de vídeo: 1920x1080`. Falta que l'usuari ho confirmi a la pantalla i, més endavant, provar el projector de l'espectacle amb aquest mode.
 
 ## Pas 4: capa d'imatge amb els 4 modes (19/12/2026)
 
