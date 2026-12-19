@@ -1,22 +1,22 @@
 [Unit]
 Description=ARDMX Media DMX receiver
-After=ardmx-weston.service
-Requires=ardmx-weston.service
-Conflicts=ardmx-video.service
+# Sense Weston: un sol mpv dibuixa directament per DRM/KMS.
+# Les unitats del prototip (ardmx-video) i de Weston no poden conviure amb aquesta.
+Conflicts=ardmx-video.service ardmx-weston.service
 StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 WorkingDirectory=/opt/ardmx-media
 Environment=PYTHONPATH=/opt/ardmx-media/src
-Environment=XDG_RUNTIME_DIR=/run/ardmx-weston
-Environment=WAYLAND_DISPLAY=wayland-0
 ExecStartPre=/bin/mkdir -p /run/ardmx-media
 ExecStartPre=/bin/chown root:root /run/ardmx-media
 ExecStartPre=/bin/chmod 0700 /run/ardmx-media
+# Amaga el cursor i neteja la consola de tty1 (si falla, el servei arrenca igualment).
+ExecStartPre=-/bin/sh -c 'printf "\033[?25l\033[2J\033[H" > /dev/tty1'
 ExecStart=/usr/bin/python3 -u -m ardmx_media.main
 Restart=always
-RestartSec=2
+RestartSec=3
 
 [Install]
 WantedBy=multi-user.target

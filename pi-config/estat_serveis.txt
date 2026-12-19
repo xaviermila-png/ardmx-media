@@ -1,0 +1,13 @@
+ardmx-media.service                enabled enabled
+getty@.service                     enabled enabled
+getty@tty1.service                 masked  enabled
+serial-getty@ttyAMA0.service       masked  enabled
+serial-getty@ttyS0.service         masked  enabled
+total 31760
+-rw-r--r-- 1 xavier xavier 16830740 Dec 19 01:21 01_movie.mp4
+-rw-rw-r-- 1 xavier xavier 14877709 Dec 19 01:25 02_video_20220718_sense_so.mp4
+-rw-r--r-- 1 xavier xavier   803074 Dec 19 01:21 03_estrella_reis.jpg
+1cde29443fb06f451b3b828f70219959  /srv/ardmx-media/visual/01_movie.mp4
+421fcd75b7c9c81fdaef7f667ecaa837  /srv/ardmx-media/visual/02_video_20220718_sense_so.mp4
+c26aaaa13fe62d82cc0c8be72a798074  /srv/ardmx-media/visual/03_estrella_reis.jpg
+8a271697ce8e11b468a8629a44337400  /opt/ardmx-media/carta.png

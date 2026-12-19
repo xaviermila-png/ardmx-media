@@ -1,42 +1,31 @@
-# Snapshot de configuració de la Raspberry Pi
+# Còpia de la configuració de la Raspberry Pi
 
-Capturat des de `xavier@ardmxvideo.local` el 2026-12-17. Són còpies informatives dels fitxers reals, no s'han d'aplicar cegament.
+Targeta SD nova, configurada el 19/12/2026. Còpies informatives dels fitxers reals.
+Sense contrasenyes, claus ni credencials.
 
-## Fitxers
+## Fitxers (targeta nova)
 
-- `cmdline.txt`: línia activa del kernel (18/12/2026), amb `console=tty3`, `video=HDMI-A-1:1920x1080@60D quiet logo.nologo vt.global_cursor_default=0 loglevel=3`.
-- `cmdline.txt.backup-before-tty3`: còpia d'abans de canviar `console=tty1` per `console=tty3` i afegir `loglevel=3` (a la Pi: `/boot/firmware/cmdline.txt.ardmx-backup-before-tty3`).
-- `cmdline.txt.backup-before-quiet`: còpia d'abans d'afegir `quiet logo.nologo vt.global_cursor_default=0` (a la Pi: `/boot/firmware/cmdline.txt.ardmx-backup-before-quiet`).
-- `cmdline.txt.backup-before-hdmi`: còpia d'abans d'afegir el mode HDMI.
-- `cmdline.txt.backup-pre-reboot`: còpia creada abans del reinici de validació.
-- `config.txt`: configuració activa; inclou `enable_uart=1`, `dtoverlay=miniuart-bt` i `dtoverlay=vc4-kms-v3d`.
-- `ardmx-weston.service`: unitat Weston kiosk.
-- `ardmx-video.service`: unitat del prototip antic.
-- `ardmx-media.service`: unitat nova encara no validada completament.
+- `cmdline.txt`: línia activa (consola a tty3, HDMI forçat, `quiet`, sense consola sèrie).
+- `cmdline.txt.original`: la de la imatge de Raspberry Pi OS (a la Pi: `/boot/firmware/cmdline.txt.ardmx-backup-original`).
+- `config.txt`: activa; respecte a l'original només afegeix `dtoverlay=miniuart-bt` (`enable_uart=1` ja hi era).
+- `config.txt.original`: la de la imatge (a la Pi: `/boot/firmware/config.txt.ardmx-backup-original`).
+- `config.ini`: `/etc/ardmx-media/config.ini`.
+- `ardmx-media.service`: unitat instal·lada.
+- `estat_serveis.txt`: serveis habilitats i emmascarats, i `md5sum` dels visuals i de la carta.
+- `antiga/`: fitxers de la targeta vella (fins al 18/12), amb el prototip Weston.
 
-## Rollback de cmdline
+## Tornar enrere
 
-Per tornar a la consola a tty1 (sense `loglevel=3`):
+Configuració d'arrencada original (torna la consola i la consola sèrie, que ocupa la UART del DMX):
 
 ```bash
-sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-before-tty3 /boot/firmware/cmdline.txt
+sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-original /boot/firmware/cmdline.txt
+sudo cp -a /boot/firmware/config.txt.ardmx-backup-original /boot/firmware/config.txt
 sudo reboot
 ```
 
-Per treure també `quiet logo.nologo vt.global_cursor_default=0`:
+Si la Pi no respon per SSH: treure la targeta i, des del PC, copiar a la partició `bootfs` els fitxers `*.ardmx-backup-original` sobre `cmdline.txt` i `config.txt`.
 
-```bash
-sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-before-quiet /boot/firmware/cmdline.txt
-sudo reboot
-```
+Tornar a l'estat validat del codi: `git checkout pas2-validat`, desplegar a `~/ardmx-media` i `sudo ./install.sh`.
 
-Per treure també el mode HDMI forçat:
-
-Abans de canviar-lo, copia el fitxer actiu. Per revertir el forçat HDMI:
-
-```bash
-sudo cp -a /boot/firmware/cmdline.txt.ardmx-carta-backup-before-hdmi /boot/firmware/cmdline.txt
-sudo reboot
-```
-
-Aquesta configuració no conté contrasenyes, claus ni credencials. No hi ha cap canvi a `config.txt` registrat en aquest pas.
+Reconstruir una targeta des de zero: Raspberry Pi Imager (Lite 64 bits, hostname `ardmxvideo`, usuari `xavier`, clau SSH del PC, Wi-Fi), aplicar `config.txt` i `cmdline.txt` d'aquí (amb el PARTUUID de la targeta nova), emmascarar `getty@tty1`, `serial-getty@ttyAMA0` i `serial-getty@ttyS0`, desplegar i `sudo ./install.sh`, i copiar els visuals (originals a la carpeta del projecte del PC).
