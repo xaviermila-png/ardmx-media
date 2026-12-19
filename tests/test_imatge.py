@@ -249,5 +249,78 @@ class ProvesCapaImatge(unittest.TestCase):
         self.assertEqual(capa.mostrant, fitxer(A))
 
 
+
+from ardmx_media.imatge import FosImatge
+from ardmx_media.main import nivells_imatge
+
+
+class ProvesFos(unittest.TestCase):
+    def setUp(self):
+        self.fos = FosImatge()
+        # Arrenca amb DMX i el visual A ja en pantalla, sense fos.
+        self.fos.actualitza(0.0, NEGRE, 0)
+        self.fos.actualitza(0.0, fitxer(A), 0)
+
+    def test_sense_fos_canvi_directe(self):
+        self.assertEqual(self.fos.actualitza(1.0, fitxer(B), 0), (fitxer(B), 1.0))
+
+    def test_fos_a_negre_i_dentrada_amb_la_meitat_de_la_durada(self):
+        fos = self.fos
+        self.assertEqual(fos.actualitza(10.0, fitxer(B), 4.0), (fitxer(A), 1.0))
+        self.assertEqual(fos.actualitza(11.0, fitxer(B), 4.0), (fitxer(A), 0.5))
+        self.assertEqual(fos.actualitza(12.0, fitxer(B), 4.0), (fitxer(B), 0.0))  # canvi de fitxer
+        self.assertEqual(fos.actualitza(13.0, fitxer(B), 4.0), (fitxer(B), 0.5))
+        self.assertEqual(fos.actualitza(14.0, fitxer(B), 4.0), (fitxer(B), 1.0))
+        self.assertEqual(fos.estat, "quiet")
+
+    def test_del_negre_nomes_fos_dentrada(self):
+        fos = FosImatge()
+        fos.actualitza(0.0, NEGRE, 0)
+        self.assertEqual(fos.actualitza(5.0, fitxer(A), 2.0), (fitxer(A), 0.0))
+        self.assertEqual(fos.actualitza(5.5, fitxer(A), 2.0), (fitxer(A), 0.5))
+        self.assertEqual(fos.actualitza(6.0, fitxer(A), 2.0), (fitxer(A), 1.0))
+
+    def test_al_negre_nomes_fos_a_negre(self):
+        fos = self.fos
+        fos.actualitza(0.0, NEGRE, 2.0)
+        self.assertEqual(fos.actualitza(0.5, NEGRE, 2.0), (fitxer(A), 0.5))
+        self.assertEqual(fos.actualitza(1.0, NEGRE, 2.0), (NEGRE, 0.0))
+        self.assertEqual(fos.estat, "quiet")
+
+    def test_canvi_durant_el_fos_dentrada_no_fa_salts(self):
+        fos = self.fos
+        fos.actualitza(0.0, fitxer(B), 2.0)
+        fos.actualitza(1.0, fitxer(B), 2.0)           # B carregat a 0
+        _, nivell = fos.actualitza(1.5, fitxer(B), 2.0)
+        self.assertAlmostEqual(nivell, 0.5)
+        # Ara arriba C: baixa des de 0,5, no des d'1.
+        self.assertEqual(fos.actualitza(1.5, fitxer(FOTO), 2.0), (fitxer(B), 0.5))
+        self.assertEqual(fos.actualitza(1.75, fitxer(FOTO), 2.0), (fitxer(B), 0.25))
+        self.assertEqual(fos.actualitza(2.0, fitxer(FOTO), 2.0), (fitxer(FOTO), 0.0))
+
+    def test_tornar_al_visual_durant_el_fos_a_negre(self):
+        fos = self.fos
+        fos.actualitza(0.0, fitxer(B), 2.0)
+        fos.actualitza(0.5, fitxer(B), 2.0)           # A a 0,5
+        self.assertEqual(fos.actualitza(0.5, fitxer(A), 2.0), (fitxer(A), 0.5))
+        self.assertEqual(fos.actualitza(1.0, fitxer(A), 2.0), (fitxer(A), 1.0))
+
+    def test_carta_sempre_directa(self):
+        fos = self.fos
+        fos.actualitza(0.0, fitxer(B), 4.0)
+        self.assertEqual(fos.actualitza(0.5, CARTA, 4.0), (CARTA, 1.0))
+        self.assertEqual(fos.actualitza(9.0, fitxer(A), 4.0), (fitxer(A), 1.0))
+
+
+class ProvesNivells(unittest.TestCase):
+    def test_brillantor_i_volum(self):
+        self.assertEqual(nivells_imatge(fitxer(A), 1.0, 255, 255), (1.0, 1.0))
+        self.assertEqual(nivells_imatge(fitxer(A), 1.0, 0, 0), (0.0, 0.0))
+        self.assertEqual(nivells_imatge(fitxer(A), 0.5, 255, 51), (0.5, 0.1))
+
+    def test_carta_sencera_i_muda(self):
+        self.assertEqual(nivells_imatge(CARTA, 0.3, 0, 255), (1.0, 0.0))
+
+
 if __name__ == "__main__":
     unittest.main()

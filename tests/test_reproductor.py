@@ -67,5 +67,26 @@ class ProvesPantalla(unittest.TestCase):
         self.assertEqual(ordre_fitxer("/v/01_pastors.mp4"), ["loadfile", "/v/01_pastors.mp4", "replace"])
 
 
+
+class ProvesNivellsMpv(unittest.TestCase):
+    def ordres(self, metode, valor):
+        from ardmx_media.reproductor import Pantalla
+        pantalla = Pantalla()
+        enviades = []
+        pantalla.ordre = lambda *args: enviades.append(args)
+        getattr(pantalla, metode)(valor)
+        return enviades
+
+    def test_brillantor_amb_contrast(self):
+        self.assertEqual(self.ordres("posar_brillantor", 1.0), [("set_property", "contrast", 0.0)])
+        self.assertEqual(self.ordres("posar_brillantor", 0.0), [("set_property", "contrast", -100.0)])
+        self.assertEqual(self.ordres("posar_brillantor", 0.5), [("set_property", "contrast", -50.0)])
+        self.assertEqual(self.ordres("posar_brillantor", 7), [("set_property", "contrast", 0.0)])
+
+    def test_volum(self):
+        self.assertEqual(self.ordres("posar_volum", 1.0), [("set_property", "volume", 100.0)])
+        self.assertEqual(self.ordres("posar_volum", 0.0), [("set_property", "volume", 0.0)])
+
+
 if __name__ == "__main__":
     unittest.main()

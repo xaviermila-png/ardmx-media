@@ -97,3 +97,80 @@ class CapaImatge:
         self.mostrant = mostrant
         self.mode = mode
         self.ruta_en_stop = ruta_en_stop
+
+
+class FosImatge:
+    """Fos a negre i d'entrada en canviar de visual (Base+3).
+
+    Amb una durada D > 0, un canvi de visual fa: fos a negre del visual actual
+    en D/2, canvi de fitxer, i fos d'entrada del nou en D/2. No hi ha fos
+    encadenat entre dos vídeos (la Zero 2W no en té prou potència).
+
+    - Del negre a un fitxer només hi ha fos d'entrada; d'un fitxer al negre,
+      només fos a negre.
+    - La carta (sense DMX) i una durada 0 fan el canvi directe.
+    - Si el visual torna a canviar durant el fos, continua des del nivell on
+      era: no hi ha salts.
+
+    `actualitza` retorna (objectiu que s'ha de mostrar, factor 0..1), on el
+    factor multiplica la brillantor i el volum del vídeo.
+    """
+
+    def __init__(self):
+        self.aplicat = ("carta", None)
+        self.estat = "quiet"   # quiet, baixant o pujant
+        self.factor = 1.0
+        self._t0 = 0.0
+        self._f0 = 1.0
+
+    def actualitza(self, ara, objectiu, durada):
+        meitat = durada / 2
+        if objectiu[0] == "carta" or self.aplicat[0] == "carta" or meitat <= 0:
+            # Sense DMX, en tornar-hi o sense fos: canvi directe.
+            self.aplicat = objectiu
+            self.estat = "quiet"
+            self.factor = 1.0
+            return self.aplicat, self.factor
+
+        if self.estat == "quiet":
+            if objectiu != self.aplicat:
+                if self.aplicat[0] == "negre":
+                    self.aplicat = objectiu
+                    self._comenca("pujant", ara, 0.0)
+                else:
+                    self._comenca("baixant", ara, self.factor)
+        elif self.estat == "baixant":
+            if objectiu == self.aplicat:
+                # Torna al visual que s'estava apagant: puja des d'on era.
+                self._comenca("pujant", ara, self._nivell(ara, meitat))
+        elif self.estat == "pujant":
+            if objectiu != self.aplicat:
+                self._comenca("baixant", ara, self._nivell(ara, meitat))
+
+        self.factor = self._nivell(ara, meitat)
+
+        if self.estat == "baixant" and self.factor <= 0:
+            self.factor = 0.0
+            self.aplicat = objectiu
+            if objectiu[0] == "negre":
+                # Del fitxer al negre: no cal fos d'entrada.
+                self.estat = "quiet"
+            else:
+                self._comenca("pujant", ara, 0.0)
+        elif self.estat == "pujant" and self.factor >= 1:
+            self.factor = 1.0
+            self.estat = "quiet"
+        return self.aplicat, self.factor
+
+    def _comenca(self, estat, ara, nivell):
+        self.estat = estat
+        self._t0 = ara
+        self._f0 = nivell
+
+    def _nivell(self, ara, meitat):
+        if self.estat == "quiet":
+            return self.factor
+        pas = (ara - self._t0) / meitat if meitat > 0 else 1.0
+        if self.estat == "baixant":
+            return max(0.0, self._f0 - pas)
+        return min(1.0, self._f0 + pas)

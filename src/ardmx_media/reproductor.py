@@ -234,6 +234,23 @@ class Pantalla:
         """True si el fitxer actual ha arribat al final (un cop, amb keep-open)."""
         return bool(self.consulta("eof-reached"))
 
+    def posar_brillantor(self, nivell):
+        """Brillantor de 0 (negre pur) a 1 (imatge original).
+
+        Es fa amb el «contrast» de l'mpv: amb vo=gpu el multiplica la GPU en el
+        mateix pas en què dibuixa la imatge, i a -100 és negre pur. Mesurat a la
+        Pi el 19/12/2026 amb el vídeo 1080p: 224 % de CPU sense canvis i 229 %
+        durant una rampa de 25 canvis/s; l'usuari va veure la rampa suau i el
+        negre pur. (Una capa negra amb alfa per sobre no arribava al negre.)
+        """
+        nivell = min(max(nivell, 0.0), 1.0)
+        self.ordre("set_property", "contrast", round(-100 * (1 - nivell), 2))
+
+    def posar_volum(self, nivell):
+        """Volum del vídeo de 0 (silenci) a 1 (màxim). L'mpv hi aplica una corba cúbica."""
+        nivell = min(max(nivell, 0.0), 1.0)
+        self.ordre("set_property", "volume", round(100 * nivell, 1))
+
     def reiniciar_en_bucle(self):
         """Torna a començar el fitxer actual des del principi, en bucle."""
         self.posar_bucle(True)

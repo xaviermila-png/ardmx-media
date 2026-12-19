@@ -9,11 +9,11 @@ import time
 
 import serial
 
-from .canals import EstatCanals, canals
+from .canals import EstatCanals, canals, durada_fos
 from .config import avisa_unica, llegir_config, adreca_dmx
 from .continguts import llista_visuals
 from .dmx import LectorDMX, obrir_port
-from .imatge import CapaImatge
+from .imatge import CapaImatge, FosImatge
 from .reproductor import Pantalla
 
 INTERVAL_ESTAT = 10
@@ -33,6 +33,24 @@ def publicar_estat(dades, ruta=RUTA_ESTAT):
         os.replace(temporal, ruta)
     except OSError as error:
         avisa_unica("warning", "No puc publicar l'estat per al monitor a %s: %s", carpeta, error)
+
+
+# Canvi mínim de brillantor o volum (sobre 1) per enviar una ordre nova a l'mpv:
+# 1/1000 és més fi que un pas de DMX (1/255) i evita ordres repetides.
+PAS_NIVELL = 0.001
+
+
+def nivells_imatge(a_mostrar, factor, brillantor, volum_video):
+    """Brillantor i volum (0..1) que s'han d'aplicar a l'mpv.
+
+    Al visual se li aplica Base+2 i Base+4 multiplicats pel factor del fos.
+    La carta d'ajust es veu sempre sencera i en silenci.
+    """
+    if a_mostrar[0] == "carta":
+        return 1.0, 0.0
+    brillantor = 255 if brillantor is None else brillantor
+    volum_video = 255 if volum_video is None else volum_video
+    return (round(brillantor / 255 * factor, 4), round(volum_video / 255 * factor, 4))
 
 
 def text_valor(valor):
@@ -106,6 +124,10 @@ def bucle(principal=None):
     ultima_trama = None
     ha_rebut_dmx = False
     capa_imatge = CapaImatge(pantalla)
+    fos_imatge = FosImatge()
+    # Últims valors enviats a l'mpv (None = encara no s'han enviat).
+    brillantor_enviada = None
+    volum_enviat = None
     error_pantalla = None
     visual_estable = None
 
@@ -148,8 +170,23 @@ def bucle(principal=None):
             estat_dmx = estat_sense_dmx(ultima_trama, ara, carta_sense_dmx, ha_rebut_dmx)
             objectiu = pantalla_desitjada(estat_dmx, visual_estable, visuals)
             mode_imatge = estat_canals.valor("mode_imatge")
+            durada = durada_fos(estat_canals.valor("fos_imatge") or 0)
+            a_mostrar, factor = fos_imatge.actualitza(ara, objectiu, durada)
+            brillantor, volum = nivells_imatge(
+                a_mostrar, factor,
+                estat_canals.valor("brillantor"), estat_canals.valor("volum_video"))
             try:
-                if capa_imatge.actualitza(objectiu, mode_imatge):
+                # La brillantor s'envia abans de carregar el fitxer nou: si el fos
+                # és a 0, el fitxer no apareix de cop abans del fos d'entrada.
+                if brillantor_enviada is None or abs(brillantor - brillantor_enviada) >= PAS_NIVELL \
+                        or (brillantor != brillantor_enviada and brillantor in (0.0, 1.0)):
+                    pantalla.posar_brillantor(brillantor)
+                    brillantor_enviada = brillantor
+                if volum_enviat is None or abs(volum - volum_enviat) >= PAS_NIVELL \
+                        or (volum != volum_enviat and volum in (0.0, 1.0)):
+                    pantalla.posar_volum(volum)
+                    volum_enviat = volum
+                if capa_imatge.actualitza(a_mostrar, mode_imatge):
                     if capa_imatge.mostrant[0] == "carta":
                         logging.info("Sense DMX: mostro la carta d'ajust")
                     else:
