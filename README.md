@@ -14,6 +14,7 @@ Sistema per a Raspberry Pi Zero 2 W que rep DMX512 per UART i reprodueix vídeos
 
 - `src/ardmx_media/main.py`: bucle principal i registre.
 - `src/ardmx_media/dmx.py`: receptor i descodificador DMX512.
+- `src/ardmx_media/imatge.py`: capa d'imatge, visual i els 4 modes.
 - `src/ardmx_media/canals.py`: descodificació dels 12 canals i filtre de canvis.
 - `tools/ardmx-media-monitor`: canals i trames/s en directe, sense aturar el servei.
 - `src/ardmx_media/continguts.py`: llista numerada de continguts.

@@ -4,7 +4,7 @@ Data: 19 de desembre de 2026
 
 ## Pas actual
 
-**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). **Pas 3 validat per l'usuari el 19/12/2026** amb el monitor i l'app ARDMX (etiqueta `pas3-validat`). En curs: pas 4.
+**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). **Pas 3 validat per l'usuari el 19/12/2026** amb el monitor i l'app ARDMX (etiqueta `pas3-validat`). **Pas 4 desplegat el 19/12/2026, pendent de validació per l'usuari** (vegeu «Pas 4»).
 
 - Subpas 1 (17/12): un `mpv` llançat a mà mostra `carta.png` per HDMI; validat visualment.
 - Subpas 2b (18/12, validat): `ardmx-media.service` sense Weston, un sol `mpv` amb IPC. Amb DMX negre; sense DMX la carta als 5 s; el projector es recupera; el reinici sense DMX mostra la carta.
@@ -78,6 +78,30 @@ Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
 
 Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-config/README.md`. Les còpies `*.ardmx-backup-before-*` només existeixen a la targeta vella.
 
+## Pas 4: capa d'imatge amb els 4 modes (19/12/2026)
+
+Desplegat a la Pi (commit `e27ecc7`); pendent que l'usuari ho validi amb l'app ARDMX.
+
+- Especificació actualitzada per l'usuari el 19/12 (commit `4384141`): nou ordre dels modes de Base+1 i Base+6, **0–63 bucle · 64–127 un cop · 128–191 pausa · 192–255 stop**, perquè amb el mode a 0 el vídeo es vegi. Respostes de l'usuari als tres dubtes:
+  - De stop a pausa: continua negre. En passar a un cop o bucle, comença des del principi.
+  - D'un cop a bucle: si el vídeo encara es reprodueix, continua sense tall i en acabar torna a començar; si ja havia acabat (aturat a l'última imatge), torna a començar des del principi en bucle.
+  - Visual nou: sempre des del principi, amb el mode del moment. En stop, negre. En pausa, es queda aturat a la primera imatge.
+- `canals.py`: `mode_reproduccio` amb l'ordre nou.
+- `imatge.py` (nou): `CapaImatge`, màquina d'estats amb les regles de l'especificació. No parla amb l'mpv directament, i per això es prova al PC amb una pantalla simulada (`tests/test_imatge.py`, 26 proves).
+  - Si el mode encara no és estable, es tracta com a bucle (el valor per defecte).
+  - Si una ordre a l'mpv falla, l'estat no canvia i es reintenta a la volta següent.
+  - En tornar el DMX després de la carta, el visual comença des del principi amb el mode del moment (com un visual nou).
+- `reproductor.py`: `--keep-open=yes` (un cop es queda a l'última imatge); mètodes `carregar(ruta, bucle, pausa)`, `posar_bucle`, `posar_pausa`, `ha_acabat` (propietat `eof-reached`), `reiniciar_en_bucle` i `consulta` (llegeix una propietat de l'mpv amb `request_id`).
+- `main.py`: fa servir `CapaImatge`; la línia d'estat i el monitor mostren la pantalla amb el mode, per exemple `01_movie.mp4 (pausa)`.
+- Comprovat a la Pi directament per l'IPC (19/12), amb `02_video_20220718_sense_so.mp4` (66,8 s):
+  - carregat en pausa: aturat a la primera imatge (`time-pos` 0);
+  - un cop: en acabar, l'mpv es posa en pausa a l'última imatge (`eof-reached` = true); despausar-lo no el mou;
+  - `reiniciar_en_bucle` el torna a començar i en arribar al final continua en bucle;
+  - `loop-file` es pot canviar en calent.
+- Proves locals: 77, totes correctes.
+
+Comprovació (usuari): canviar el visual i el mode des de l'app ARDMX i veure que fa el que diu la taula; el monitor mostra el mode aplicat.
+
 ## Pas 3: 12 canals, filtre i monitor (19/12/2026)
 
 Desplegat a la Pi (commits `c58d9c2` i `677be25`). **Validat per l'usuari el 19/12/2026**: amb valors diferents als 12 canals, el monitor mostrava els valors rebuts i els aplicats correctes (modes, fosos en segons), 39,5 trames/s sense errors, i pantalla negra amb un visual sense fitxer (185).
@@ -144,6 +168,7 @@ Hipòtesi:
 - `src/ardmx_media/canals.py`: descodificació dels 12 canals i filtre de 3 trames.
 - `tools/ardmx-media-monitor`: monitor en directe (llegeix `/run/ardmx-media-estat/estat.json`).
 - `src/ardmx_media/continguts.py`: llista numerada de `visual/`.
+- `src/ardmx_media/imatge.py`: capa d'imatge (visual i els 4 modes).
 - `src/ardmx_media/reproductor.py`: un sol `mpv` amb IPC; fotos reduïdes a 1920×1080.
 - `src/ardmx_media/config.py`: `/etc/ardmx-media/config.ini`.
 - `carta.png` (1920×1080) es genera amb `generar_carta.py`.
@@ -163,7 +188,8 @@ Hipòtesi:
 
 ## Següent acció
 
-1. Pas 4: capa d'imatge amb els 4 modes.
+1. Validar el pas 4 amb l'app ARDMX.
+2. Pas 5: brillantor, fos d'imatge i volum del vídeo.
 
 ## Rollback
 
