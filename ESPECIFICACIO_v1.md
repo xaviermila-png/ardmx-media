@@ -2,6 +2,8 @@
 
 Aquest document descriu què ha de fer la primera versió del programari de l'ARDMX Media. És la referència per desenvolupar-la. Si alguna cosa no queda clara o hi ha una decisió que no està aquí, **pregunta abans d'implementar-la**.
 
+**Canvis del 18/12/2026:** bloc reservat 451–510 per a cinc mòduls; Base+11 passa a ser el mode de l'efecte; efectes `.mp4` (la imatge només si el Visual és 0); el mode "un cop" es queda a l'última imatge; reducció automàtica de fotos grans.
+
 ## 1. Context
 
 L'ARDMX Media és un mòdul per a pessebres que reprodueix vídeo i so en un projector, governat per DMX512 des d'un controlador ARDMX (o qualsevol controlador DMX). Fins ara se l'anomenava "ARDMX Video".
@@ -42,9 +44,9 @@ Exemple: una foto del cel estrellat (imatge), amb una música de fons en bucle (
 
 | Carpeta | Fitxers | Notes |
 |---|---|---|
-| `visual/` | `.mp4`, `.jpg`, `.png` | Un mp4 sense pista d'àudio és un vídeo sense so |
+| `visual/` | `.mp4`, `.jpg`, `.png` | Un mp4 sense pista d'àudio és un vídeo sense so. Vídeos de 1080p com a màxim, millor a 30 imatges/s. Les fotos de més de 1920×1080 es redueixen automàticament (vegeu més avall) |
 | `audio/` | `.mp3`, `.wav` | Música i sons de fons |
-| `efectes/` | `.mp3`, `.wav` | Sons curts |
+| `efectes/` | `.mp3`, `.wav`, `.mp4` | Sons curts, o vídeos curts amb so (per exemple, un llamp amb el tro) |
 
 ```
 /srv/ardmx-media/
@@ -60,6 +62,10 @@ A cada carpeta, el número d'un fitxer és el **número del principi del nom**: 
 - Un fitxer sense número al principi s'ignora i s'anota al registre.
 - Si dos fitxers d'una carpeta tenen el mateix número, es fa servir el primer per ordre alfabètic i s'anota un avís.
 - Les llistes es llegeixen a l'arrencada. No cal detectar canvis en calent.
+
+### Fotos grans
+
+La GPU de la Zero 2W no pot carregar imatges de més de 2048 píxels d'amplada: una foto de 2688×1512 es veu amb colors erronis i blocs. En llegir els continguts, les fotos de més de 1920×1080 es redueixen amb Pillow, mantenint la proporció. La còpia reduïda es desa en una memòria cau a `/var/lib/ardmx-media/cache/` (o a la zona d'escriptura, quan el sistema sigui de només lectura), i es refà si l'original canvia (per data o mida). L'original no es toca mai.
 
 ## 4. Configuració
 
@@ -88,7 +94,7 @@ A la v1 el fitxer s'edita per SSH. A la v2 l'escriurà el programa mateix, quan 
 
 ## 5. Control per DMX
 
-El mòdul ocupa **12 canals** a partir de l'adreça base. És un múltiple de 3, com els grups de canals de l'app ARDMX, i deixa un canal de reserva.
+El mòdul ocupa **12 canals** a partir de l'adreça base. És un múltiple de 3, com els grups de canals de l'app ARDMX.
 
 | Canal | Capa | Funció | Valors |
 |---|---|---|---|
@@ -101,11 +107,11 @@ El mòdul ocupa **12 canals** a partir de l'adreça base. És un múltiple de 3,
 | Base+6 | So | Mode | igual que Base+1 |
 | Base+7 | So | Volum | 0 = silenci · 255 = màxim |
 | Base+8 | So | Durada del fos d'àudio | 0 = canvi directe · 255 = 10 s (lineal) |
-| Base+9 | Efectes | **Efecte** | 0 = res · 1–255 = reprodueix l'efecte amb aquest número una vegada |
+| Base+9 | Efectes | **Efecte** | 0 = res · 1–255 = reprodueix l'efecte amb aquest número |
 | Base+10 | Efectes | Volum dels efectes | 0 = silenci · 255 = màxim |
-| Base+11 | — | Reserva | Ignorat a la v1 |
+| Base+11 | Efectes | Mode de l'efecte | 0–63 un cop · 64–127 bucle mentre l'Efecte no sigui 0 · 128–255 reservat (es tracta com un cop) |
 
-Amb 12 canals, l'adreça base màxima és la 501. Per a pessebres amb diversos mòduls, els canals 463–510 es reserven per a fins a quatre ARDMX Media (adreces 463, 475, 487 i 499), i deixen els canals 1–462 per als llums.
+Amb 12 canals, l'adreça base màxima és la 501. Per a pessebres amb diversos mòduls, els canals **451–510** es reserven per a fins a **cinc** ARDMX Media (adreces 451, 463, 475, 487 i 499), i deixen els canals 1–450 (150 grups de 3) per als llums. L'adreça per defecte de fàbrica continua sent configurable; per a un sol mòdul es recomana la 451.
 
 ### Comportament de la capa d'imatge
 
@@ -113,7 +119,7 @@ Amb 12 canals, l'adreça base màxima és la 501. Per a pessebres amb diversos m
 - **Visual inexistent:** si el número no correspon a cap fitxer, es comporta com el 0 (negre) i s'anota al registre.
 - **Vídeos:**
   - **Stop:** pantalla negra i el so del vídeo en silenci, però el visual queda seleccionat. En passar a play o bucle, comença des del principi.
-  - **Reprodueix un cop:** en acabar, pantalla negra.
+  - **Reprodueix un cop:** en acabar, **es queda a l'última imatge** (per exemple, l'estel aturat sobre la cova) fins que canviï el visual o el mode. El so del vídeo s'acaba. Amb mpv, `keep-open`.
   - **Pausa:** congela la imatge i atura el so del vídeo. En tornar a play o bucle, continua des d'on era.
 - **Fotos:** la foto es queda a la pantalla mentre el canal la seleccioni, en qualsevol mode excepte stop (negre).
 - **Canvi de visual amb fos:** amb el canal de fos > 0, fa un fos a negre del visual actual (imatge i so del vídeo) i un fos d'entrada del nou, cadascun amb la meitat de la durada. No cal fos encadenat entre dos vídeos: la Zero 2W no en té prou potència.
@@ -129,6 +135,8 @@ Amb 12 canals, l'adreça base màxima és la 501. Per a pessebres amb diversos m
 ### Comportament dels efectes
 
 - Sonen **per sobre** del so del vídeo i de la música, sense aturar-los.
+- **Tipus de fitxer:** un `.mp3` o `.wav` és només so. Un `.mp4` és imatge i so, però **la imatge només es projecta si el canal Visual és 0** (pantalla negra). Si hi ha qualsevol visual en pantalla (vídeo o foto), de l'efecte només en sona el so: **la capa d'imatge no s'interromp mai per un efecte.** Per superposar un llamp a un cel, es fa servir un segon ARDMX Media amb el seu projector.
+- **Mode de l'efecte (Base+11):** en mode **un cop**, sona una vegada. En mode **bucle**, es repeteix mentre el canal Efecte mantingui el valor, i s'atura quan passa a 0 (o canvia a un altre efecte).
 - Un efecte es dispara quan el canal passa a un valor diferent de 0, o canvia a un altre valor diferent de 0. Si el canal es queda amb el mateix valor, no es repeteix: per tornar-lo a disparar, el canal ha de passar abans per 0. Normalment els dispara un event de l'ARDMX.
 - Si arriba un efecte nou mentre en sona un altre, el nou substitueix l'anterior.
 
@@ -143,7 +151,7 @@ Amb 12 canals, l'adreça base màxima és la 501. Per a pessebres amb diversos m
 
 El prototip mostra una pantalla blava quan el canal 1 és 0. Ara es distingeix entre dos estats:
 
-- **Negre pur** quan arriba DMX i no s'ha de veure res: visual 0, stop, final d'un vídeo i entre visuals. Durant l'espectacle, qualsevol altra cosa es veuria al fons del pessebre.
+- **Negre pur** quan arriba DMX i no s'ha de veure res: visual 0, stop i entre visuals (un vídeo en mode "un cop" no acaba en negre: es queda a l'última imatge). Durant l'espectacle, qualsevol altra cosa es veuria al fons del pessebre.
 - **Carta d'ajust** (imatge fixa amb el logo) quan no hi ha DMX: a l'arrencada fins a la primera trama, després de `carta_sense_dmx` segons sense senyal, i amb l'ordre "identifica't" (secció 8).
 
 En cap cas s'ha de veure:
@@ -237,7 +245,7 @@ Fes-ho per passos. **Atura't després de cada pas**, explica'm què has fet i co
 | 4 | Capa d'imatge: vídeos amb so i sense, fotos, i els 4 modes | Canvio el visual i el mode des de l'app i fa el que diu la taula |
 | 5 | Brillantor, fos d'imatge i volum del vídeo | Faig una transició lineal de brillantor a l'ARDMX i es veu fluida |
 | 6 | Tot el so pel DAC PCM5102A, amb la mescla | El so dels vídeos surt pel DAC; amb `hdmi` surt pel projector |
-| 7 | Capa de so i efectes | Amb una foto a la pantalla sona una música en bucle; un event de l'ARDMX dispara un efecte i la música no s'atura |
+| 7 | Capa de so i efectes (so i vídeo, un cop i bucle) | Amb una foto a la pantalla sona una música en bucle; un event de l'ARDMX dispara un efecte i la música no s'atura; un efecte `.mp4` amb el Visual a 0 es veu i se sent, i amb una foto a la pantalla només se sent; un efecte en bucle s'atura en posar el canal a 0 |
 | 8 | Capa d'ordres i `ardmx-media-ctl`: estat, adreça, sortida de so, llista de continguts, prova de visual, d'àudio i d'efecte, identifica't | Canvio l'adreça amb `ardmx-media-ctl` mentre el DMX funciona, i el mòdul passa a obeir els canals nous sense reiniciar |
 | 9 | Robustesa: talls de corrent i partició de dades (amb confirmació prèvia) | 20 talls de corrent seguits, també mentre desa la configuració, i sempre arrenca bé |
 
