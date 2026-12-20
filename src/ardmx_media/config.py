@@ -47,7 +47,7 @@ def llegir_config(ruta=RUTA_CONFIG):
         carpeta = llegit.get("general", "carpeta", fallback="/srv/ardmx-media").strip()
         carta_sense_dmx = llegit.getint("pantalla", "carta_sense_dmx", fallback=5)
 
-        if not 1 <= adreca <= 507:
+        if not 1 <= adreca <= 501:
             raise ValueError("adreça DMX fora de rang")
         if sortida not in ("i2s", "hdmi"):
             raise ValueError("sortida ha de ser i2s o hdmi")

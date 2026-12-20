@@ -10,7 +10,8 @@ Type=simple
 WorkingDirectory=/opt/ardmx-media
 Environment=PYTHONPATH=/opt/ardmx-media/src
 # Estat en directe per a ardmx-media-monitor (llegible per tothom; a /run, no a la SD).
-RuntimeDirectory=ardmx-media-estat
+# Sòcol de la capa d'ordres (ardmx-media-ctl): el sòcol és 0660, grup sudo.
+RuntimeDirectory=ardmx-media-estat ardmx-media-ctl
 RuntimeDirectoryMode=0755
 ExecStartPre=/bin/mkdir -p /run/ardmx-media
 ExecStartPre=/bin/chown root:root /run/ardmx-media

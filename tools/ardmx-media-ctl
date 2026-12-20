@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""ardmx-media-ctl: ordres a l'ARDMX Media en marxa, per la capa d'ordres.
+
+Fa el mateix que farà l'app per Bluetooth a la v2. Es comunica amb el servei
+pel sòcol /run/ardmx-media-ctl/ordres.sock (cal ser del grup sudo o root).
+
+Ús:
+  ardmx-media-ctl estat                  estat del mòdul
+  ardmx-media-ctl versio                 tipus i versió (com V64 de l'app)
+  ardmx-media-ctl adreca [N]             llegeix o canvia l'adreça DMX (1..501)
+  ardmx-media-ctl sortida [i2s|hdmi]     llegeix o canvia la sortida de so
+  ardmx-media-ctl visuals | audios | efectes | continguts
+                                         llista de continguts (número, nom, tipus, durada)
+  ardmx-media-ctl prova visual|audio|efecte N
+                                         prova un fitxer (fins a «atura», màxim 30 s)
+  ardmx-media-ctl atura                  atura la prova
+  ardmx-media-ctl identifica             carta amb l'adreça i tres bips, 10 s
+Afegeix --json per veure la resposta tal com la rep l'app.
+"""
+
+import json
+import socket
+import sys
+
+RUTA_SOCL = "/run/ardmx-media-ctl/ordres.sock"
+
+SINONIMS = {
+    "visuals": ("continguts", ["visual"]),
+    "audios": ("continguts", ["audio"]),
+    "àudios": ("continguts", ["audio"]),
+    "efectes": ("continguts", ["efecte"]),
+    "continguts": ("continguts", []),
+    "atura": ("atura_prova", []),
+    "versió": ("versio", []),
+}
+
+
+def envia(ordre, args, ruta=RUTA_SOCL):
+    connexio = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    connexio.settimeout(5)
+    connexio.connect(ruta)
+    connexio.sendall((json.dumps({"ordre": ordre, "args": args}) + "\n").encode("utf-8"))
+    pendent = b""
+    while b"\n" not in pendent:
+        dades = connexio.recv(65536)
+        if not dades:
+            break
+        pendent += dades
+    connexio.close()
+    return json.loads(pendent.split(b"\n", 1)[0])
+
+
+def text_durada(durada):
+    if durada is None:
+        return "?"
+    if durada == 0:
+        return "-"
+    minuts, segons = divmod(round(durada), 60)
+    return f"{minuts}:{segons:02d}"
+
+
+def mostra(ordre, dades):
+    if ordre == "continguts":
+        noms = {"visual": "Visuals", "audio": "Àudios", "efecte": "Efectes"}
+        for capa, files in dades.items():
+            print(f"{noms.get(capa, capa)} ({len(files)}):")
+            for numero, nom, tipus, durada in files:
+                print(f"  {numero:>3}  {nom:<40} {tipus:<6} {text_durada(durada):>6}")
+        return
+    if ordre == "estat":
+        print(f"Adreça {dades.get('adreca')}   DMX: {'rebent' if dades.get('rebut_dmx') else 'sense DMX'}"
+              f"   sortida de so: {dades.get('sortida')}")
+        print(f"Pantalla: {dades.get('pantalla')}")
+        print(f"So: {dades.get('so')}   Efecte: {dades.get('efecte')}")
+        if dades.get("prova"):
+            print(f"Prova: {dades['prova']}")
+        if dades.get("identifica"):
+            print("Identificant-se")
+        return
+    for clau, valor in dades.items():
+        print(f"{clau}: {valor}")
+
+
+def main(argv):
+    json_cru = "--json" in argv
+    argv = [a for a in argv if a != "--json"]
+    if not argv or argv[0] in ("-h", "--help", "ajuda"):
+        print(__doc__.strip())
+        return 0
+    nom, args = argv[0], argv[1:]
+    if nom in SINONIMS:
+        nom, args = SINONIMS[nom][0], SINONIMS[nom][1] + args
+    try:
+        resposta = envia(nom, args)
+    except FileNotFoundError:
+        print("No trobo el servei (és en marxa ardmx-media?)", file=sys.stderr)
+        return 2
+    except PermissionError:
+        print("Sense permís per al sòcol: cal ser del grup sudo (o fer servir sudo)", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as error:
+        print(f"Error de comunicació amb el servei: {error}", file=sys.stderr)
+        return 2
+    if json_cru:
+        print(json.dumps(resposta, ensure_ascii=False))
+        return 0 if resposta.get("ok") else 1
+    if not resposta.get("ok"):
+        print(f"Error: {resposta.get('error')}", file=sys.stderr)
+        return 1
+    mostra(nom, resposta.get("dades") or {})
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

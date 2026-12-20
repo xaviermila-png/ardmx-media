@@ -11,6 +11,7 @@ import time
 RUTA_NEGRA = "/var/lib/ardmx-media/negra.ppm"
 RUTA_CARTA = "/opt/ardmx-media/carta.png"
 RUTA_SOCL = "/run/ardmx-media/mpv.sock"
+RUTA_BIPS = "/var/lib/ardmx-media/identifica.wav"
 
 EXTENSIONS_FOTO = (".jpg", ".png")
 # La GPU de la Zero 2W (VideoCore IV) no admet textures de més de 2048 px:
@@ -139,6 +140,19 @@ class ClientMpv:
         missatge = json.dumps({"command": list(args)}) + "\n"
         self.connexio.sendall(missatge.encode("utf-8"))
 
+    def ordre_nom(self, nom, **arguments):
+        """Ordre de l'mpv amb arguments per nom (per exemple, osd-overlay)."""
+        if self.connexio is None:
+            raise RuntimeError("mpv no està iniciat")
+        self._buida()
+        missatge = json.dumps({"command": {"name": nom, **arguments}}) + "\n"
+        self.connexio.sendall(missatge.encode("utf-8"))
+
+    def canviar_sortida_so(self, sortida_so):
+        """Canvia la sortida de so en calent (i2s o hdmi), sense reiniciar l'mpv."""
+        self.sortida_so = sortida_so
+        self.ordre("set_property", "audio-device", DISPOSITIUS_SO[sortida_so])
+
     def consulta(self, propietat, temps_maxim=0.5):
         """Llegeix una propietat de l'mpv i n'espera la resposta."""
         if self.connexio is None:
@@ -257,6 +271,15 @@ class Pantalla(ClientMpv):
 
     def mostrar_carta(self):
         self.ordre("loadfile", self.ruta_carta, "replace")
+
+    def mostrar_text(self, text):
+        """Text gran al mig de la pantalla, per sobre de la imatge (identifica't)."""
+        self.ordre_nom("osd-overlay", id=1, format="ass-events",
+                       data="{\\an5\\fs260\\bord10\\shad0\\1c&HFFFFFF&\\3c&H000000&}" + text,
+                       res_x=1920, res_y=1080)
+
+    def amagar_text(self):
+        self.ordre_nom("osd-overlay", id=1, format="none", data="")
 
     def mostrar_fitxer(self, ruta):
         """Carrega un vídeo o una foto amb el bucle i la pausa del moment."""
@@ -395,3 +418,26 @@ class ReproductorAudio(ClientMpv):
         """Volum de 0 (silenci) a 1 (màxim). L'mpv hi aplica una corba cúbica."""
         nivell = min(max(nivell, 0.0), 1.0)
         self.ordre("set_property", "volume", round(100 * nivell, 1))
+
+
+def generar_bips(ruta=RUTA_BIPS, n=3, freq=1000, durada=0.15, pausa=0.2, mostres=48000):
+    """Crea el WAV dels bips d'«identifica't»: tres bips curts de 1 kHz."""
+    import math
+    import struct
+    import wave
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    trossos = []
+    n_bip = int(durada * mostres)
+    rampa = int(0.005 * mostres)   # 5 ms de pujada i baixada: sense espetecs
+    for i in range(n_bip):
+        envolupant = min(1.0, i / rampa, (n_bip - 1 - i) / rampa)
+        valor = int(0.5 * 32767 * envolupant * math.sin(2 * math.pi * freq * i / mostres))
+        trossos.append(struct.pack("<hh", valor, valor))
+    bip = b"".join(trossos)
+    silenci = b"\x00\x00\x00\x00" * int(pausa * mostres)
+    with wave.open(ruta, "wb") as fitxer:
+        fitxer.setnchannels(2)
+        fitxer.setsampwidth(2)
+        fitxer.setframerate(mostres)
+        fitxer.writeframes((bip + silenci) * (n - 1) + bip)
+    return ruta

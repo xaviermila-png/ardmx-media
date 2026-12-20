@@ -6,21 +6,26 @@ import logging
 import os
 import tempfile
 import time
+from types import SimpleNamespace
 
 import serial
 
 from .canals import EstatCanals, canals, durada_fos
-from .config import avisa_unica, llegir_config, adreca_dmx
-from .continguts import llista_audios, llista_efectes, llista_visuals
+from .config import RUTA_CONFIG, avisa_unica, llegir_config, adreca_dmx
+from .continguts import Durades, llista_audios, llista_efectes, llista_visuals
 from .dmx import LectorDMX, obrir_port
 from .efectes import CapaEfectes
 from .imatge import CapaImatge, FosImatge
-from .reproductor import Pantalla, ReproductorAudio
+from .ordres import EstatControl, Ordres, ServidorOrdres
+from .reproductor import RUTA_BIPS, Pantalla, ReproductorAudio, generar_bips
 from .so import CapaSo
 
 RUTA_SOCL_SO_A = "/run/ardmx-media/so-a.sock"
 RUTA_SOCL_SO_B = "/run/ardmx-media/so-b.sock"
 RUTA_SOCL_EFECTES = "/run/ardmx-media/efectes.sock"
+# Sòcol de la capa d'ordres (ardmx-media-ctl ara; el servidor BLE a la v2).
+RUTA_SOCL_ORDRES = "/run/ardmx-media-ctl/ordres.sock"
+VOLUM_BIPS = 0.8
 # Si un mpv de so s'atura, es torna a engegar com a molt cada tants segons.
 INTERVAL_REENGEGADA = 5
 
@@ -46,6 +51,28 @@ def publicar_estat(dades, ruta=RUTA_ESTAT):
 # Canvi mínim de brillantor o volum (sobre 1) per enviar una ordre nova a l'mpv:
 # 1/1000 és més fi que un pas de DMX (1/255) i evita ordres repetides.
 PAS_NIVELL = 0.001
+
+
+def entrades_control(control, imatge, so):
+    """Aplica les proves i la identificació a les entrades de les capes.
+
+    `imatge` = (objectiu, mode, durada_fos) i `so` = (objectiu, mode,
+    durada_fos, volum), calculats a partir del DMX. Retorna les entrades que
+    s'han d'aplicar i si la capa d'imatge té una prova (nivells sencers).
+
+    - Identifica't: carta i silenci.
+    - Prova d'un visual o d'un àudio: aquella capa mostra o fa sonar el fitxer
+      en bucle, sense fos i a nivells sencers; l'altra continua amb el DMX.
+    """
+    if control.identificant:
+        return (("carta", None), imatge[1], 0.0), (("carta", None), so[1], 0.0, so[3]), False
+    prova_visual = control.prova_de("visual")
+    if prova_visual:
+        imatge = (("fitxer", prova_visual["ruta"]), "bucle", 0.0)
+    prova_audio = control.prova_de("audio")
+    if prova_audio:
+        so = (("fitxer", prova_audio["ruta"]), "bucle", 0.0, 255)
+    return imatge, so, prova_visual is not None
 
 
 def nivells_imatge(a_mostrar, factor, brillantor, volum_video):
@@ -156,6 +183,29 @@ def bucle(principal=None):
     sortida = config.get("so", "sortida")
     pantalla = Pantalla(sortida_so=sortida)
     pantalla.iniciar()
+    try:
+        generar_bips()
+    except OSError as error:
+        logging.warning("No puc crear els bips d'identificació: %s", error)
+
+    # Capa d'ordres: ardmx-media-ctl (i el BLE a la v2) hi parlen pel sòcol.
+    control = EstatControl()
+    servei = SimpleNamespace(
+        control=control,
+        llistes={"visual": visuals, "audio": audios, "efecte": efectes},
+        durades=Durades(list(visuals.values()) + list(audios.values()) + list(efectes.values())),
+        ruta_config=RUTA_CONFIG,
+        rellotge=time.monotonic,
+    )
+    ordres = Ordres(servei)
+    try:
+        servidor = ServidorOrdres(RUTA_SOCL_ORDRES, ordres)
+    except OSError as error:
+        logging.error("No puc obrir el sòcol d'ordres %s: %s", RUTA_SOCL_ORDRES, error)
+        servidor = None
+    clau_control = None
+    capa_prova_anterior = None
+    identificacio_en_curs = False
 
     so_a = engegar_audio(RUTA_SOCL_SO_A, sortida, True, "so A")
     so_b = engegar_audio(RUTA_SOCL_SO_B, sortida, True, "so B")
@@ -187,6 +237,12 @@ def bucle(principal=None):
 
     try:
         while True:
+            if servidor is not None:
+                servidor.atén()
+            if control.recarrega_config:
+                # Una ordre ha canviat la configuració: s'aplica ara mateix.
+                control.recarrega_config = False
+                ult_config = float("-inf")
             ara = time.monotonic()
             if ara - ult_config >= 1:
                 nova_config = llegir_config()
@@ -197,6 +253,16 @@ def bucle(principal=None):
                     anterior = None
                     estat_canals.reinicia()
                     logging.info("Adreça DMX canviada en calent: %d", base)
+                nova_sortida = config.get("so", "sortida")
+                if nova_sortida != sortida:
+                    sortida = nova_sortida
+                    logging.info("Sortida de so canviada en calent: %s", sortida)
+                    for rep in (pantalla, capa_so.veus[0].reproductor,
+                                capa_so.veus[1].reproductor, capa_efectes.reproductor):
+                        try:
+                            rep.canviar_sortida_so(sortida)
+                        except Exception as error:
+                            logging.error("No puc canviar la sortida de so: %s", error)
                 ult_config = ara
 
             port, dades = lectura_segura(port)
@@ -250,20 +316,72 @@ def bucle(principal=None):
                             capa_efectes.volum_enviat = None
 
             ara = time.monotonic()
+            control.caduca(ara)
+            prova = control.prova
+            nova_clau = (prova["id"] if prova else None, control.identificant)
+            # En començar o acabar una prova o la identificació, canvi directe (sense fos).
+            canvi_control = nova_clau != clau_control
+            # S'acaba d'acabar (o de substituir) una prova d'efecte.
+            prova_efecte_anterior = canvi_control and capa_prova_anterior == "efecte"
+            clau_control = nova_clau
+            capa_prova_anterior = prova["capa"] if prova else None
+
             carta_sense_dmx = config.getint("pantalla", "carta_sense_dmx")
             estat_dmx = estat_sense_dmx(ultima_trama, ara, carta_sense_dmx, ha_rebut_dmx)
-            objectiu = pantalla_desitjada(estat_dmx, visual_estable, visuals)
-            mode_imatge = estat_canals.valor("mode_imatge")
-            durada = durada_fos(estat_canals.valor("fos_imatge") or 0)
+            (objectiu, mode_imatge, durada), entrada_so, prova_visual = entrades_control(
+                control,
+                (pantalla_desitjada(estat_dmx, visual_estable, visuals),
+                 estat_canals.valor("mode_imatge"),
+                 durada_fos(estat_canals.valor("fos_imatge") or 0)),
+                (objectiu_so(estat_dmx, audio_estable, audios),
+                 estat_canals.valor("mode_so"),
+                 durada_fos(estat_canals.valor("fos_audio") or 0),
+                 estat_canals.valor("volum_so")))
+            if canvi_control:
+                durada = 0.0
+                entrada_so = entrada_so[:2] + (0.0,) + entrada_so[3:]
             a_mostrar, factor = fos_imatge.actualitza(ara, objectiu, durada)
 
             # Efectes abans que la imatge: la imatge d'un efecte .mp4 depèn de si sona.
             try:
-                if capa_efectes.actualitza(
-                        ara, estat_dmx == "carta", efecte_estable,
-                        efectes.get(efecte_estable) if efecte_estable else None,
-                        estat_canals.valor("mode_efecte"), estat_canals.valor("volum_efectes")):
-                    logging.debug("Efecte: %s", capa_efectes.text())
+                prova_efecte = control.prova_de("efecte")
+                if control.identificant:
+                    if control.identifica_nou:
+                        # Comença «identifica't»: silencia l'efecte, tres bips i l'adreça.
+                        control.identifica_nou = False
+                        identificacio_en_curs = True
+                        capa_efectes.actualitza(ara, True, None, None, None, 0)
+                        capa_efectes.reproductor.posar_volum(VOLUM_BIPS)
+                        capa_efectes.reproductor.carregar(RUTA_BIPS, bucle=False, pausa=False)
+                        capa_efectes.volum_enviat = None
+                        pantalla.mostrar_text(str(base))
+                else:
+                    if identificacio_en_curs:
+                        identificacio_en_curs = False
+                        pantalla.amagar_text()
+                    if prova_efecte:
+                        sonava = capa_efectes.sonant
+                        capa_efectes.actualitza(ara, False, -prova_efecte["id"], prova_efecte["ruta"],
+                                                "un_cop", 255)
+                        if capa_efectes.sonant:
+                            prova_efecte["sonat"] = True
+                        elif sonava and prova_efecte.get("sonat"):
+                            logging.info("Prova d'efecte acabada")
+                            control.prova = None
+                    else:
+                        if prova_efecte_anterior:
+                            # Fi d'una prova d'efecte: s'atura si encara sona, i el
+                            # valor del DMX no es pren com un dispar nou.
+                            if capa_efectes.sonant:
+                                capa_efectes.reproductor.silenci()
+                                capa_efectes.ruta = None
+                            capa_efectes.ultim_valor = efecte_estable or 0
+                            capa_efectes.volum_enviat = None
+                        if capa_efectes.actualitza(
+                                ara, estat_dmx == "carta", efecte_estable,
+                                efectes.get(efecte_estable) if efecte_estable else None,
+                                estat_canals.valor("mode_efecte"), estat_canals.valor("volum_efectes")):
+                            logging.debug("Efecte: %s", capa_efectes.text())
                 error_efectes = None
             except Exception as error:
                 if str(error) != error_efectes:
@@ -271,9 +389,13 @@ def bucle(principal=None):
                     error_efectes = str(error)
             a_mostrar, factor = amb_imatge_efecte(a_mostrar, factor, estat_dmx,
                                                   capa_efectes.imatge_mp4())
-            brillantor, volum = nivells_imatge(
-                a_mostrar, factor,
-                estat_canals.valor("brillantor"), estat_canals.valor("volum_video"))
+            if prova_visual or (control.prova_de("efecte") and a_mostrar[0] == "efecte"):
+                # Prova: brillantor i volum sencers.
+                brillantor, volum = (1.0, 1.0) if a_mostrar[0] != "carta" else (1.0, 0.0)
+            else:
+                brillantor, volum = nivells_imatge(
+                    a_mostrar, factor,
+                    estat_canals.valor("brillantor"), estat_canals.valor("volum_video"))
             try:
                 # La brillantor s'envia abans de carregar el fitxer nou: si el fos
                 # és a 0, el fitxer no apareix de cop abans del fos d'entrada.
@@ -289,7 +411,8 @@ def bucle(principal=None):
                                           bucle_efecte=capa_efectes.bucle,
                                           inici_efecte=capa_efectes.reproductor.posicio):
                     if capa_imatge.mostrant[0] == "carta":
-                        logging.info("Sense DMX: mostro la carta d'ajust")
+                        logging.info("%s: mostro la carta d'ajust",
+                                     "Identifica't" if control.identificant else "Sense DMX")
                     else:
                         logging.debug("Pantalla: %s (mode %s)", capa_imatge.mostrant[1] or
                                       capa_imatge.mostrant[0], capa_imatge.mode)
@@ -301,11 +424,7 @@ def bucle(principal=None):
                     error_pantalla = str(error)
 
             try:
-                if capa_so.actualitza(
-                        ara, objectiu_so(estat_dmx, audio_estable, audios),
-                        estat_canals.valor("mode_so"),
-                        durada_fos(estat_canals.valor("fos_audio") or 0),
-                        estat_canals.valor("volum_so")):
+                if capa_so.actualitza(ara, *entrada_so):
                     logging.debug("So: %s", capa_so.text())
                 error_so = None
             except Exception as error:
@@ -322,7 +441,7 @@ def bucle(principal=None):
             else:
                 text_pantalla = mostrant[0]
             if ara - ult_publicacio >= INTERVAL_PUBLICACIO:
-                publicar_estat({
+                control.estat = {
                     "t": time.time(),
                     "adreca": base,
                     "rebut_dmx": ha_rebut_dmx,
@@ -334,7 +453,11 @@ def bucle(principal=None):
                     "pantalla": text_pantalla,
                     "so": capa_so.text(),
                     "efecte": capa_efectes.text(),
-                })
+                    "sortida": sortida,
+                    "prova": ordres.estat()["prova"],
+                    "identifica": control.identificant,
+                }
+                publicar_estat(control.estat)
                 ult_publicacio = ara
 
             if ara - ultim_estat >= INTERVAL_ESTAT:
@@ -364,6 +487,8 @@ def bucle(principal=None):
                 lector.reset_comptadors()
                 ultim_estat = ara
     finally:
+        if servidor is not None:
+            servidor.tanca()
         for rep in (pantalla, capa_so.veus[0].reproductor, capa_so.veus[1].reproductor,
                     capa_efectes.reproductor):
             try:

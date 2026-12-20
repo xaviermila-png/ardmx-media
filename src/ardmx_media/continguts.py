@@ -72,3 +72,45 @@ def llista_audios(carpeta_general):
 def llista_efectes(carpeta_general):
     """Llista dels efectes de `carpeta_general/efectes`."""
     return _llista(carpeta_general, "efectes", EXTENSIONS_EFECTES, "efecte")
+
+
+class Durades:
+    """Durada dels fitxers (segons), mesurada amb ffprobe en un fil a part.
+
+    Mesurar un fitxer triga una mica a la Zero 2W: si es fes en el bucle
+    principal, el DMX quedaria aturat. Les durades es calculen en segon pla en
+    arrencar i `durada()` retorna None mentre no se sap.
+    """
+
+    def __init__(self, rutes=(), mesura=None):
+        import threading
+        self._durades = {}
+        self._mesura = mesura or durada_ffprobe
+        self._fil = threading.Thread(target=self._mesura_totes, args=(list(rutes),),
+                                     name="durades", daemon=True)
+        self._fil.start()
+
+    def _mesura_totes(self, rutes):
+        for ruta in rutes:
+            if os.path.splitext(ruta)[1].lower() in (".jpg", ".png"):
+                continue
+            self._durades[ruta] = self._mesura(ruta)
+
+    def durada(self, ruta):
+        return self._durades.get(ruta)
+
+    def espera(self, temps=None):
+        self._fil.join(temps)
+
+
+def durada_ffprobe(ruta):
+    import subprocess
+    try:
+        sortida = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", ruta],
+            capture_output=True, text=True, timeout=20, check=False).stdout.strip()
+        return float(sortida)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        logging.warning("No puc mesurar la durada de %s", ruta)
+        return None

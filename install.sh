@@ -7,7 +7,8 @@ if [[ $EUID -ne 0 ]]; then
 fi
 
 apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y python3-serial mpv
+# ffmpeg: ffprobe mesura la durada dels continguts (llista per a l'app).
+DEBIAN_FRONTEND=noninteractive apt-get install -y python3-serial mpv ffmpeg
 
 install -d -m 0755 /opt/ardmx-media
 install -d -m 0755 /opt/ardmx-media/src
@@ -36,6 +37,7 @@ elif [[ -f assets/logo.png ]]; then
 fi
 cp -a systemd/ardmx-media.service /etc/systemd/system/ardmx-media.service
 install -m 0755 tools/ardmx-media-monitor /usr/local/bin/ardmx-media-monitor
+install -m 0755 tools/ardmx-media-ctl /usr/local/bin/ardmx-media-ctl
 # So pel DAC PCM5102A amb mescla (pas 6).
 install -D -m 0644 alsa/60-ardmx-media.conf /etc/alsa/conf.d/60-ardmx-media.conf
 # Les unitats ardmx-weston i ardmx-video es deixen instal·lades (rollback), però desactivades.
