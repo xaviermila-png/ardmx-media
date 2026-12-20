@@ -4,7 +4,7 @@ Data: 20 de desembre de 2026
 
 ## Pas actual
 
-**Resum (21/12/2026): passos 1 a 7 validats per l'usuari. Pas 8 (capa d'ordres i `ardmx-media-ctl`) desplegat, pendent de validació.** Pendent de l'usuari: provar l'alimentació amb un convertidor de 12 V a 5 V (com a l'espectacle) i el soroll de fons.
+**Resum (21/12/2026): passos 1 a 8 validats per l'usuari. El següent és el pas 9 (robustesa als talls de corrent, amb confirmació prèvia de l'usuari).** Pendent de l'usuari: provar l'alimentació amb un convertidor de 12 V a 5 V (com a l'espectacle) i el soroll de fons.
 
 Què fa ara el sistema:
 - Sense DMX: la carta d'ajust (a l'arrencada i 5 s després de perdre'l), sencera i sense so.
@@ -100,7 +100,9 @@ Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-con
 
 ## Pas 8: capa d'ordres i `ardmx-media-ctl` (21/12/2026)
 
-Desplegat a la Pi (commits `cc88152` i següent); pendent de validació per l'usuari.
+Desplegat a la Pi (commits `cc88152` i següents) i **validat per l'usuari el 21/12/2026** (etiqueta `pas8-validat`).
+
+Proves de l'usuari, totes correctes: `continguts`; `identifica` (bips, carta amb l'adreça, tornada al DMX); `prova visual 1` i `atura`; `prova audio 2` aturada sola als 30 s; `prova efecte 3` amb el Visual a 0; `adreca 13` amb el DMX en marxa (obeeix els canals 13–24 sense reiniciar-se) i `adreca 1`.
 
 - Decisions de l'usuari (21/12/2026):
   - Prova d'un visual o d'un àudio: en bucle fins a `atura`, amb un màxim de 30 s (per si l'app es desconnecta). Un efecte de prova sona un cop.
@@ -294,24 +296,24 @@ Hipòtesi:
 ## Què falta (v1)
 
 - Pas 3: validat.
-- Pas 4: validat. Pas 5: validat. Pas 6: validat. Pas 7: validat. Pas 8: desplegat, pendent de validació.
+- Pas 4: validat. Pas 5: validat. Pas 6: validat. Pas 7: validat. Pas 8: validat.
 - Pas 9: sistema de només lectura (protegeix la targeta dels talls de corrent). Cal confirmació de l'usuari abans de fer-lo.
 
 ## GitHub
 
-- `proves`: branca de treball, amb els passos 1 a 7 validats.
+- `proves`: branca de treball, amb els passos 1 a 8 validats.
 - `main`: passos 1 a 6 (fusionada des de `proves` el 20/12/2026, commit `b176191`). El pas 7 encara no s'hi ha portat; es fusionarà quan l'usuari ho demani.
-- Etiquetes dels estats validats: `pas2-validat` a `pas7-validat`.
+- Etiquetes dels estats validats: `pas2-validat` a `pas8-validat`.
 - Els vídeos i les fotos de l'espectacle no van al repositori (`.gitignore`); els originals són a la carpeta del projecte del PC.
 
 ## Següent acció
 
-1. Validar el pas 8 amb `ardmx-media-ctl`.
+1. Pas 9: robustesa als talls de corrent i partició de dades (cal la confirmació de l'usuari abans de començar).
 2. Alimentació amb el convertidor de 12 V a 5 V i soroll de fons (l'usuari).
 2. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 
 ## Rollback
 
-- Codi: `git checkout pas7-validat` (o l'etiqueta del pas que es vulgui), desplegar a `~/ardmx-media` i `sudo ./install.sh`.
+- Codi: `git checkout pas8-validat` (o l'etiqueta del pas que es vulgui), desplegar a `~/ardmx-media` i `sudo ./install.sh`.
 - Arrencada: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-original /boot/firmware/cmdline.txt` (i el mateix amb `config.txt`), i `sudo reboot`. Sense SSH: des del PC, a la partició `bootfs`.
 - Detalls a `pi-config/README.md`. No es canvien Wi-Fi ni SSH.
