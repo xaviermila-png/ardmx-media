@@ -192,7 +192,7 @@ Weston ha donat problemes (desconnecta la sortida HDMI i entra en cicles de rein
 - Objectiu: imatge negra controlada tan aviat com sigui possible, i obeir el DMX en **menys de 30 segons** des que arriba el corrent.
 - **Registre** al `journald`. Cada 10 segons, una línia d'estat: adreça, trames/s rebudes, errors de trama, visual, àudio i efecte actuals, modes, brillantor i volums. Els canvis de canal només en nivell DEBUG, perquè una transició de l'ARDMX en genera desenes per segon i s'escriurien a la SD.
 - Un avís que es repeteix (per exemple, "falta el fitxer de configuració") s'anota una sola vegada, no a cada lectura.
-- Una eina de diagnòstic, `ardmx-media-monitor`, que mostri en directe els 6 canals rebuts i les trames/s, sense haver d'aturar el servei.
+- Una eina de diagnòstic, `ardmx-media-monitor`, que mostri en directe els 12 canals rebuts i les trames/s, sense haver d'aturar el servei.
 
 ## 8. Preparat per a la configuració des de l'app (Bluetooth)
 
@@ -220,7 +220,7 @@ ardmx-media/
 ├── ESPECIFICACIO_v1.md
 ├── src/ardmx_media/
 │   ├── dmx.py          # lectura de la UART i LectorDMX
-│   ├── canals.py       # descodificació dels 6 canals i filtre de 3 trames
+│   ├── canals.py       # descodificació dels 12 canals i filtre de 3 trames
 │   ├── continguts.py   # llistes de visuals, àudios i efectes per número
 │   ├── reproductor.py  # control de l'mpv: capes d'imatge, so i efectes
 │   ├── config.py       # lectura, desament atòmic i aplicació en calent
