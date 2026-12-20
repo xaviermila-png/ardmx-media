@@ -4,7 +4,7 @@ Data: 19 de desembre de 2026
 
 ## Pas actual
 
-**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). **Pas 3 validat per l'usuari el 19/12/2026** amb el monitor i l'app ARDMX (etiqueta `pas3-validat`). **Pas 4 validat per l'usuari el 19/12/2026** (etiqueta `pas4-validat`), amb la correcció de les franges negres. **Pas 5 desplegat el 19/12/2026, pendent de validació per l'usuari** (vegeu «Pas 5»).
+**Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). **Pas 3 validat per l'usuari el 19/12/2026** amb el monitor i l'app ARDMX (etiqueta `pas3-validat`). **Pas 4 validat per l'usuari el 19/12/2026** (etiqueta `pas4-validat`), amb la correcció de les franges negres. **Pas 5 validat per l'usuari el 20/12/2026** (etiqueta `pas5-validat`).
 
 - Subpas 1 (17/12): un `mpv` llançat a mà mostra `carta.png` per HDMI; validat visualment.
 - Subpas 2b (18/12, validat): `ardmx-media.service` sense Weston, un sol `mpv` amb IPC. Amb DMX negre; sense DMX la carta als 5 s; el projector es recupera; el reinici sense DMX mostra la carta.
@@ -80,7 +80,7 @@ Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-con
 
 ## Pas 5: brillantor, fos d'imatge i volum del vídeo (19/12/2026)
 
-Desplegat a la Pi (commit `f525d03`); pendent que l'usuari ho validi amb l'app ARDMX.
+Desplegat a la Pi (commit `f525d03`) i **validat per l'usuari el 20/12/2026** amb l'app ARDMX (etiqueta `pas5-validat`).
 
 - Decisió de l'usuari (19/12): es manté l'especificació, **0 = negre i silenci, 255 = imatge original i volum màxim**, com tots els llums DMX. Per veure i sentir un visual, cal posar la brillantor (canal 3) i el volum del vídeo (canal 5) a 255; es documentarà i més endavant l'app tindrà valors per defecte.
 - **Brillantor amb el `contrast` de l'`mpv`** (-100 = negre pur, 0 = imatge original). Provat a la Pi amb el vídeo 1080p i l'usuari mirant la pantalla:
@@ -92,7 +92,17 @@ Desplegat a la Pi (commit `f525d03`); pendent que l'usuari ho validi amb l'app A
 - `main.py`: brillantor i volum = canal × factor del fos. La brillantor s'envia abans de carregar el fitxer nou, perquè no aparegui de cop. Només s'envien ordres quan el valor canvia (més de 1/1000). La carta es veu sempre sencera i en silenci.
 - Proves locals: 88, totes correctes.
 
-Comprovació (usuari): rampa lineal de brillantor des de l'ARDMX (fluida, i a 0 negre pur), volum del vídeo, i canvis de visual amb diferents durades de fos.
+Proves de l'usuari (20/12/2026), totes correctes:
+1. Vídeo 1 amb brillantor i volum a 255.
+2. Rampa del canal 3 (brillantor): fluida i a 0 negre pur.
+3. Canal 5 (volum del vídeo): el volum varia i a 0 és silenci.
+4. Canal 4 a 100 i visual 1 → 2: fos a negre i entrada en ~2 s cadascun.
+5. Canal 4 a 100 i visual → 0: fos a negre.
+6. Canal 4 a 100 i visual 0 → 3: l'estrella puja des de negre.
+7. Canal 4 a 0: canvi directe.
+8. Sense DMX: la carta als 5 s, sencera i sense so; en tornar el DMX, torna el visual.
+
+Incidència durant les proves: al principi el vídeo no sonava. El monitor havia entrat en repòs i la Pi no en tenia l'EDID; sense EDID (ELD), el driver HDMI refusa obrir l'àudio (`couldn't open play stream: Unknown error 524`). Tornar a connectar el cable va recuperar l'ELD, però l'àudio no va sonar fins que es va reiniciar la Pi amb el monitor encès. És una limitació de l'àudio per HDMI amb aquest monitor; desapareix al pas 6, amb el so pel DAC.
 
 ## Franges negres amb el monitor apagat (19/12/2026)
 
@@ -205,7 +215,7 @@ Hipòtesi:
 ## Què falta (v1)
 
 - Pas 3: validat.
-- Pas 4: validat. Pas 5: desplegat, pendent de validació. Pas 6: so pel DAC. Pas 7: capa de so i efectes. Pas 8: ordres i `ardmx-media-ctl`.
+- Pas 4: validat. Pas 5: validat. Pas 6: so pel DAC. Pas 7: capa de so i efectes. Pas 8: ordres i `ardmx-media-ctl`.
 - Pas 9: sistema de només lectura (protegeix la targeta dels talls de corrent). Cal confirmació de l'usuari abans de fer-lo.
 
 ## GitHub
@@ -216,9 +226,8 @@ Hipòtesi:
 
 ## Següent acció
 
-1. Validar el pas 5 amb l'app ARDMX.
-2. Pas 6: tot el so pel DAC PCM5102A.
-3. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
+1. Pas 6: tot el so pel DAC PCM5102A.
+2. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 
 ## Rollback
 
