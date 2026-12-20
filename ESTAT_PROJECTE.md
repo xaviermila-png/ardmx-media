@@ -98,6 +98,40 @@ Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
 
 Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-config/README.md`. Les còpies `*.ardmx-backup-before-*` només existeixen a la targeta vella.
 
+## Pas 9: pla aprovat, pendent d'executar (21/12/2026)
+
+L'usuari ha autoritzat el pas 9 tal com es va proposar, però **no s'ha de començar fins que doni el vistiplau**, quan s'hagin fet abans aquestes dues coses (previstes per al 22/12):
+
+1. **Prova del convertidor de 12 V a 5 V** (alimentació definitiva de l'espectacle, entrada pels pins 2 = +5 V i 6 = GND, res al connector `PWR`). Després, prova de càrrega de 10 minuts (vídeo 1080p, dues músiques i un efecte) amb registre de voltatge (`vcgencmd get_throttled`) i temperatura, i comprovació del soroll de fons.
+2. **Imatge sencera de la targeta** feta per l'usuari al PC amb Win32 Disk Imager (procediment a sota).
+
+Pla aprovat:
+
+- Reduir la partició del sistema (`mmcblk0p2`, ara 13,9 GB, 3,2 GB ocupats) a uns 6 GB en una sola arrencada, abans de muntar-la, i crear una partició de dades (`/data`, uns 8 GB) amb la resta. Còpia de seguretat prèvia de `cmdline.txt`, `config.txt` i `/etc/fstab`, a la Pi i a `pi-config/`.
+- Moure-hi continguts, `config.ini`, carta i memòria cau; les rutes de sempre (`/srv/ardmx-media`, `/etc/ardmx-media`) hi apuntaran.
+- La **protecció de només lectura (overlay)** s'activarà **al final del projecte**, no ara.
+- Prova final: 20 talls de corrent amb tota la càrrega.
+
+### Imatge de la targeta amb Win32 Disk Imager
+
+Fer-la quan la Pi estigui en l'estat bo que es vol guardar (després de la prova de càrrega i just abans del pas 9).
+
+1. Apagar bé la Pi: `ssh xavier@192.168.1.105 "sudo poweroff"`. Esperar que la llum verda quedi apagada del tot (uns 10 s més) i llavors treure l'alimentació. No treure mai la targeta amb la Pi engegada.
+2. Posar la targeta al PC. Windows mostra `bootfs` (p. ex. F:) i una altra unitat que no sap llegir: si proposa formatar-la, **Cancel·lar**.
+3. Win32 Disk Imager (com a administrador): a *Image File*, una ruta **fora del repositori** amb uns 15 GB lliures, p. ex. `C:\ARDMX\imatges_sd\ardmx-sd-2026-12-22.img`. A *Device*, la lletra de `bootfs`. Botó **Read**. Llegeix tota la targeta (14,4 GB), no només la partició: triga uns minuts.
+4. Opcional: marcar *Hash* (SHA256) abans de llegir i desar el valor al costat de la imatge.
+5. Expulsar la targeta («Expulsar USB Storage») i tornar-la a la Pi.
+
+**Restaurar-la** (si el pas 9 sortís malament): targeta al PC, Win32 Disk Imager, triar el fitxer `.img`, *Device* = la lletra de la targeta, botó **Write**. Esborra tota la targeta i la deixa exactament com quan es va fer la imatge. La targeta de destinació ha de ser **igual o més gran** (14,4 GB reals): una targeta d'una altra marca que també digui «16 GB» pot ser una mica més petita i no hi cabria.
+
+### Protecció de només lectura i desplegaments (preparat, no activat)
+
+- `ardmx-media-proteccio estat` diu si la protecció és activa ara i a la propera arrencada. `sudo ardmx-media-proteccio activa` o `desactiva` la canvien per a la propera arrencada (fan servir `raspi-config nonint enable_overlayfs` / `disable_overlayfs`, que només afegeixen o treuen `overlayroot=tmpfs` de `cmdline.txt`), amb còpia prèvia a `/boot/firmware/cmdline.txt.ardmx-backup-before-proteccio`. No reinicien.
+- `./desplega.sh` (des del PC, amb Git Bash) desplega el commit actual i executa `install.sh`. Si la protecció és activa: la desactiva, reinicia, instal·la, la torna a activar i reinicia, i comprova que ha quedat activa. Si no ho és, és un desplegament normal. Fa servir `192.168.1.105` i, si no respon, `ardmxvideo.local` (o la variable `ARDMX_PI`).
+- Provat el 21/12 amb la protecció inactiva: desplegament normal correcte, servei actiu, `ara: inactiva`.
+- Amb la protecció activa, tot el que s'escrigui fora de la partició de dades es perd en reiniciar (també `ardmx-media-ctl adreca` mentre la configuració sigui a `/etc`): per això s'activarà després de la partició de dades.
+- Desfer la protecció sense SSH: treure la targeta i, a `bootfs`, esborrar `overlayroot=tmpfs ` de l'inici de `cmdline.txt` (o copiar-hi `cmdline.txt.ardmx-backup-before-proteccio`).
+
 ## Pas 8: capa d'ordres i `ardmx-media-ctl` (21/12/2026)
 
 Desplegat a la Pi (commits `cc88152` i següents) i **validat per l'usuari el 21/12/2026** (etiqueta `pas8-validat`).
@@ -297,20 +331,21 @@ Hipòtesi:
 
 - Pas 3: validat.
 - Pas 4: validat. Pas 5: validat. Pas 6: validat. Pas 7: validat. Pas 8: validat.
-- Pas 9: sistema de només lectura (protegeix la targeta dels talls de corrent). Cal confirmació de l'usuari abans de fer-lo.
+- Pas 9: partició de dades i, al final, sistema de només lectura. Aprovat per l'usuari; es començarà quan doni el vistiplau, després de la prova del convertidor i de la imatge de la targeta.
 
 ## GitHub
 
 - `proves`: branca de treball, amb els passos 1 a 8 validats.
-- `main`: passos 1 a 6 (fusionada des de `proves` el 20/12/2026, commit `b176191`). El pas 7 encara no s'hi ha portat; es fusionarà quan l'usuari ho demani.
+- `main`: passos 1 a 8 (fusionada des de `proves` el 21/12/2026, commit `fe6f151`).
 - Etiquetes dels estats validats: `pas2-validat` a `pas8-validat`.
 - Els vídeos i les fotos de l'espectacle no van al repositori (`.gitignore`); els originals són a la carpeta del projecte del PC.
 
 ## Següent acció
 
-1. Pas 9: robustesa als talls de corrent i partició de dades (cal la confirmació de l'usuari abans de començar).
-2. Alimentació amb el convertidor de 12 V a 5 V i soroll de fons (l'usuari).
-2. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
+1. L'usuari connecta el convertidor de 12 V a 5 V; prova de càrrega de 10 minuts amb registre de voltatge i temperatura, i comprovació del soroll.
+2. L'usuari fa la imatge de la targeta amb Win32 Disk Imager.
+3. Amb el vistiplau de l'usuari: pas 9 (partició de dades). La protecció de només lectura, al final del projecte.
+4. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 
 ## Rollback
 

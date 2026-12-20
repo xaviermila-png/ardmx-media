@@ -15,7 +15,7 @@ Projecte per rebre DMX512 per UART i reproduir vídeo i so en una Raspberry Pi Z
 
 ## Desplegament i proves
 
-- Després de qualsevol canvi, desplega el projecte a `~/ardmx-media` i executa `sudo ./install.sh`.
+- Després de qualsevol canvi, desplega el projecte a `~/ardmx-media` i executa `sudo ./install.sh`: ho fa `./desplega.sh` des del PC (Git Bash), que també gestiona la protecció de només lectura si és activa (`ardmx-media-proteccio estat`).
 - Prova sempre el codi desplegat per SSH a `xavier@ardmxvideo.local`; no donis una prova local per vàlida com a prova de la Pi.
 - Comprovació de sintaxi: `ssh xavier@ardmxvideo.local 'python3 -m py_compile /opt/ardmx-media/src/ardmx_media/*.py'`.
 - Estat del servei: `ssh xavier@ardmxvideo.local 'sudo systemctl status ardmx-media.service --no-pager'`.
