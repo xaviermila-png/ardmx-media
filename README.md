@@ -15,7 +15,7 @@ Sistema per a Raspberry Pi Zero 2 W que rep DMX512 per UART i reprodueix vídeos
 - Capa de so (canals 6–9, música de `/srv/ardmx-media/audio/` amb fos encadenat) i efectes (canals 10–12, `/srv/ardmx-media/efectes/`; un `.mp4` només es veu amb el Visual a 0).
 - La Pi necessita una font de paret de 2,5 A o més: amb 2 A es reinicia amb tota la càrrega.
 - Capa d'ordres (`ordres.py`) i `ardmx-media-ctl`: estat, versió, adreça i sortida en calent, llista de continguts, proves i «identifica't».
-- Pendent: ordres (pas 8), sistema de només lectura (pas 9).
+- Pendent: sistema de només lectura (pas 9).
 
 ## Components
 
