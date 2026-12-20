@@ -4,7 +4,7 @@ Data: 20 de desembre de 2026
 
 ## Pas actual
 
-**Resum (20/12/2026): passos 1 a 5 validats per l'usuari. El següent és el pas 6 (so pel DAC), que l'usuari ha deixat per a més endavant.** Per fer-lo cal saber a quins pins està connectat el DAC i tenir-hi un altaveu o uns auriculars; caldrà afegir `dtoverlay=hifiberry-dac` a `config.txt` (amb còpia de seguretat i permís de l'usuari).
+**Resum (20/12/2026): passos 1 a 6 validats per l'usuari. El següent és el pas 7 (capa de so i efectes).**
 
 Què fa ara el sistema:
 - Sense DMX: la carta d'ajust (a l'arrencada i 5 s després de perdre'l), sencera i sense so.
@@ -12,10 +12,12 @@ Què fa ara el sistema:
   - Canal 1: visual (0 o sense fitxer, negre; vídeo o foto de `/srv/ardmx-media/visual/`).
   - Canal 2: mode d'imatge (0–63 bucle, 64–127 un cop, 128–191 pausa, 192–255 stop).
   - Canal 3: brillantor (0 negre, 255 original). Canal 4: durada del fos en canviar de visual (0–10 s). Canal 5: volum del vídeo.
-  - Canals 6 a 12 (so i efectes): es llegeixen i es veuen al monitor, però encara no fan res (passos 6 i 7).
+  - Canals 6 a 12 (so i efectes): es llegeixen i es veuen al monitor, però encara no fan res (pas 7).
+- So: tot pel DAC PCM5102A (jack), amb mescla dmix (`sortida = i2s` a `config.ini`). `sortida = hdmi` només per a proves.
 - Monitor en directe: `ssh -t xavier@192.168.1.105 ardmx-media-monitor`.
 - Important per a les escenes: posar el canal 3 i el canal 5 a 255, o la pantalla queda negra i muda.
-- Limitació temporal: el so surt per HDMI només si la Pi arrenca amb el monitor encès (sense EDID no hi ha àudio HDMI). Desapareix amb el DAC.
+- **La Pi s'ha d'alimentar amb una font de paret pròpia** (connector `PWR`), no per l'USB d'un ordinador: per l'USB de l'ordinador el DAC fa un murmuri constant (vegeu «Pas 6»).
+- Amb `sortida = hdmi`, el so només surt si la Pi arrenca amb el monitor encès (sense EDID no hi ha àudio HDMI).
 
 ### Historial
 
@@ -92,6 +94,19 @@ Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
 - El registre és volàtil (no hi ha journal persistent): no es pot veure l'arrencada anterior. Les hores del principi de l'arrencada són les que tenia desades `fake-hwclock`, i salten quan s'ajusta el rellotge per NTP.
 
 Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-config/README.md`. Les còpies `*.ardmx-backup-before-*` només existeixen a la targeta vella.
+
+## Pas 6: tot el so pel DAC PCM5102A (20/12/2026)
+
+Validat per l'usuari el 20/12/2026 (etiqueta `pas6-validat`).
+
+- DAC GY-PCM5102A connectat per l'usuari: VIN → pin 4 (5 V), GND → pin 14, SCK → pin 39 (GND, el DAC genera el rellotge), BCK → pin 12 (GPIO18), LCK → pin 35 (GPIO19), DIN → pin 40 (GPIO21). Pads del darrere: H1L, H2L i H4L a L; H3L (XSMT) a H.
+- `config.txt`: `dtoverlay=hifiberry-dac` a `[all]` (amb permís de l'usuari). Còpia de l'anterior: `/boot/firmware/config.txt.ardmx-backup-before-dac` i `pi-config/config.txt.backup-before-dac`. La Pi detecta el DAC com a targeta 0 (`sndrpihifiberry`); l'HDMI passa a ser la targeta 1. El DMX continua per `ttyAMA0`.
+- Mescla: `alsa/60-ardmx-media.conf` (instal·lat per `install.sh` a `/etc/alsa/conf.d/`) defineix `ardmx_dac` = `plug` → `dmix` a 48 kHz, S32_LE, amb un buffer de 8192 mostres. Es va triar dmix i no PipeWire perquè el servei corre com a root sense sessió d'usuari. Provat amb dos fluxos alhora (44,1 i 48 kHz, estèreo i mono) sense errors. La prova de tres sons junts es farà al pas 7, quan hi hagi música i efectes.
+- L'`mpv` fa servir `--audio-device=alsa/ardmx_dac` amb `sortida = i2s` (valor per defecte nou, també a `install.sh`) i `alsa/default:CARD=vc4hdmi` amb `sortida = hdmi`. El `config.ini` de la Pi s'ha canviat de `hdmi` a `i2s` (còpia: `/etc/ardmx-media/config.ini.ardmx-backup-before-dac`).
+- Volum: el PCM5102A no en té; el fa l'`mpv` (canal 5 i fos).
+- **Soroll:** amb la Pi alimentada per l'USB de l'ordinador, l'altaveu feia un murmuri constant, també enviant silenci al DAC (no era el rellotge I²S aturat). Sense el jack desapareixia; sense l'HDMI pujava (la massa de la Pi tenia soroll i l'HDMI l'estabilitzava). `vcgencmd get_throttled` = 0x0. Amb la Pi alimentada per una font de paret, el soroll va desaparèixer. **A l'espectacle, font de paret pròpia** (millor l'oficial de 5,1 V i 2,5 A). Si torna a aparèixer amb el projector i l'equip de so, provar un aïllador de massa al jack.
+
+Proves de l'usuari (20/12/2026), totes correctes: música del vídeo 1 pel DAC neta i sense talls; volum del canal 5 fins al silenci; fos del so en canviar de visual (canal 4 a 100); cap espetec en aturar i tornar a començar la música (vídeo → foto → vídeo); sense DMX, la carta i el so s'apaga sense espetecs.
 
 ## Pas 5: brillantor, fos d'imatge i volum del vídeo (19/12/2026)
 
@@ -210,6 +225,7 @@ Hipòtesi:
 - Targeta SD nova: Raspberry Pi OS Lite 64 bits (Debian 13 trixie, imatge del 18/12/2026), kernel 6.18. Adreça 192.168.1.105 (si `ardmxvideo.local` no es resol, fer servir l'adreça).
 - `ardmx-media` actiu i habilitat. `getty@tty1`, `serial-getty@ttyAMA0` i `serial-getty@ttyS0` emmascarats. A la targeta nova no hi ha `ardmx-weston` ni `ardmx-video`.
 - UART del DMX: `/dev/serial0` → `/dev/ttyAMA0` (`enable_uart=1`, `dtoverlay=miniuart-bt`).
+- DAC: `dtoverlay=hifiberry-dac`; `/etc/alsa/conf.d/60-ardmx-media.conf`; `config.ini` amb `sortida = i2s`. Alimentació per font de paret.
 - `cmdline.txt`: consola a tty3, HDMI forçat a 1920×1080 amb blanking reduït (`video=HDMI-A-1:1920x1080MR@60D`, funciona sense EDID), `quiet`, sense consola sèrie. Còpia de l'anterior: `cmdline.txt.ardmx-backup-before-rb`.
 - Visuals: `01_movie.mp4`, `02_video_20220718_sense_so.mp4`, `03_estrella_reis.jpg`.
 - Còpies sense secrets a `pi-config/` (targeta nova) i `pi-config/antiga/` (targeta vella).
@@ -230,23 +246,23 @@ Hipòtesi:
 ## Què falta (v1)
 
 - Pas 3: validat.
-- Pas 4: validat. Pas 5: validat. Pas 6: so pel DAC. Pas 7: capa de so i efectes. Pas 8: ordres i `ardmx-media-ctl`.
+- Pas 4: validat. Pas 5: validat. Pas 6: validat. Pas 7: capa de so i efectes. Pas 8: ordres i `ardmx-media-ctl`.
 - Pas 9: sistema de només lectura (protegeix la targeta dels talls de corrent). Cal confirmació de l'usuari abans de fer-lo.
 
 ## GitHub
 
-- `proves`: branca de treball, amb els passos 1 a 5 validats (últim commit: «Pas 5 validat per l'usuari» i el resum d'estat del 20/12/2026).
-- `main`: pas 2 (commit `73939d0`, 19/12/2026). Els passos 3 a 5 encara no s'hi han portat; es fusionarà quan l'usuari ho demani.
-- Etiquetes dels estats validats: `pas2-validat`, `pas3-validat`, `pas4-validat`, `pas5-validat`.
+- `proves`: branca de treball, amb els passos 1 a 6 validats.
+- `main`: passos 1 a 5 (fusionada des de `proves` el 20/12/2026, commit `1a3206e`). El pas 6 encara no s'hi ha portat; es fusionarà quan l'usuari ho demani.
+- Etiquetes dels estats validats: `pas2-validat`, `pas3-validat`, `pas4-validat`, `pas5-validat`, `pas6-validat`.
 - Els vídeos i les fotos de l'espectacle no van al repositori (`.gitignore`); els originals són a la carpeta del projecte del PC.
 
 ## Següent acció
 
-1. Pas 6: tot el so pel DAC PCM5102A.
+1. Pas 7: capa de so (música) i efectes, amb la mescla de tres sons.
 2. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 
 ## Rollback
 
-- Codi: `git checkout pas5-validat` (o l'etiqueta del pas que es vulgui), desplegar a `~/ardmx-media` i `sudo ./install.sh`.
+- Codi: `git checkout pas6-validat` (o l'etiqueta del pas que es vulgui), desplegar a `~/ardmx-media` i `sudo ./install.sh`.
 - Arrencada: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-original /boot/firmware/cmdline.txt` (i el mateix amb `config.txt`), i `sudo reboot`. Sense SSH: des del PC, a la partició `bootfs`.
 - Detalls a `pi-config/README.md`. No es canvien Wi-Fi ni SSH.

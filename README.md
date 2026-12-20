@@ -2,7 +2,7 @@
 
 Sistema per a Raspberry Pi Zero 2 W que rep DMX512 per UART i reprodueix vídeos i fotos per HDMI amb `mpv`.
 
-## Estat validat (passos 1 a 5, 20/12/2026)
+## Estat validat (passos 1 a 6, 20/12/2026)
 
 - Recepció DMX512 a 250000 baud, 8N2, per `/dev/serial0` → `/dev/ttyAMA0`. 12 canals des de l'adreça configurada.
 - Un sol `mpv` permanent (`--vo=gpu --gpu-context=drm --hwdec=no`, sortida 1920×1080) controlat per IPC.
@@ -11,7 +11,8 @@ Sistema per a Raspberry Pi Zero 2 W que rep DMX512 per UART i reprodueix vídeos
 - Per veure i sentir un visual, la brillantor i el volum han d'estar a 255 (0 = negre i silenci).
 - Monitor en directe: `ardmx-media-monitor`.
 - Arrencada sense text de consola a la pantalla.
-- Pendent: so pel DAC (pas 6), capa de so i efectes (pas 7), ordres (pas 8), sistema de només lectura (pas 9).
+- So pel DAC PCM5102A (I²S, `dtoverlay=hifiberry-dac`) amb mescla ALSA dmix (`alsa/60-ardmx-media.conf`). La Pi s'ha d'alimentar amb una font de paret pròpia.
+- Pendent: capa de so i efectes (pas 7), ordres (pas 8), sistema de només lectura (pas 9).
 
 ## Components
 

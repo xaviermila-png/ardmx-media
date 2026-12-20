@@ -27,8 +27,13 @@ Projecte per rebre DMX512 per UART i reproduir vídeo i so en una Raspberry Pi Z
 
 - Sense Weston ni cap compositor: `ardmx-media.service` arrenca un sol `mpv --vo=gpu --gpu-context=drm --drm-connector=HDMI-A-1 --drm-mode=1920x1080 --hwdec=no`, controlat per IPC a `/run/ardmx-media/mpv.sock`.
 - La carta d'ajust és `/opt/ardmx-media/carta.png` (es genera al PC amb `generar_carta.py`). Només surt sense DMX; amb DMX mana la capa d'imatge (canals 1 a 5).
-- El monitor Samsung, en repòs, no dona EDID. Per això `cmdline.txt` porta `video=HDMI-A-1:1920x1080MR@60D` (el mode sense `MR` no el suporta la Zero 2W). Sense EDID tampoc hi ha àudio HDMI: per provar el so, reiniciar la Pi amb el monitor encès (fins al pas 6, DAC).
+- El monitor Samsung, en repòs, no dona EDID. Per això `cmdline.txt` porta `video=HDMI-A-1:1920x1080MR@60D` (el mode sense `MR` no el suporta la Zero 2W). Sense EDID tampoc hi ha àudio HDMI (només afecta `sortida = hdmi`).
 - `contrast` de l'`mpv` fa la brillantor (-100 = negre pur); una capa per sobre no funciona.
+
+## So
+
+- Tot pel DAC PCM5102A (`dtoverlay=hifiberry-dac`, targeta `sndrpihifiberry`) amb mescla dmix: dispositiu ALSA `ardmx_dac` de `/etc/alsa/conf.d/60-ardmx-media.conf`. `config.ini` `[so] sortida = i2s`; `hdmi` només per a proves.
+- La Pi s'ha d'alimentar amb una font de paret: per l'USB de l'ordinador el DAC fa un murmuri constant.
 - Només un procés pot tenir la pantalla DRM: abans de provar un `mpv` a mà, atura `ardmx-media.service`.
 - Per què `vo=gpu` i `hwdec=no`: a la Zero 2W, `--vo=drm` o `--hwdec=v4l2m2m-copy` perden la meitat de les imatges d'un vídeo 1080p30; `vo=gpu` amb descodificació per CPU el reprodueix sense pèrdues (~165 % CPU).
 - Continguts: `/srv/ardmx-media/visual/` (`.mp4`, `.jpg`, `.png`), numerats pel prefix del nom. La llista es llegeix en arrencar el servei: després de copiar fitxers, `sudo systemctl restart ardmx-media`.
