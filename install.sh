@@ -38,6 +38,7 @@ fi
 cp -a systemd/ardmx-media.service /etc/systemd/system/ardmx-media.service
 install -m 0755 tools/ardmx-media-monitor /usr/local/bin/ardmx-media-monitor
 install -m 0755 tools/ardmx-media-ctl /usr/local/bin/ardmx-media-ctl
+install -m 0755 tools/ardmx-media-proteccio /usr/local/bin/ardmx-media-proteccio
 # So pel DAC PCM5102A amb mescla (pas 6).
 install -D -m 0644 alsa/60-ardmx-media.conf /etc/alsa/conf.d/60-ardmx-media.conf
 # Les unitats ardmx-weston i ardmx-video es deixen instal·lades (rollback), però desactivades.

@@ -1,0 +1,61 @@
+#!/bin/bash
+# Protecció de només lectura del sistema (overlay de raspi-config).
+#
+#   ardmx-media-proteccio estat       diu si està activa ara i a la propera arrencada
+#   sudo ardmx-media-proteccio activa     l'activa a partir de la propera arrencada
+#   sudo ardmx-media-proteccio desactiva  la desactiva a partir de la propera arrencada
+#
+# Només canvia "overlayroot=tmpfs" a /boot/firmware/cmdline.txt (via raspi-config),
+# amb còpia de seguretat prèvia. No reinicia: el canvi s'aplica en reiniciar.
+set -euo pipefail
+
+CMDLINE=/boot/firmware/cmdline.txt
+COPIA=/boot/firmware/cmdline.txt.ardmx-backup-before-proteccio
+
+ara() { grep -q "overlayroot=tmpfs" /proc/cmdline && echo activa || echo inactiva; }
+propera() { grep -q "overlayroot=tmpfs" "$CMDLINE" && echo activa || echo inactiva; }
+
+cal_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        echo "Cal executar-ho amb sudo." >&2
+        exit 1
+    fi
+}
+
+copia() {
+    cp -a "$CMDLINE" "$COPIA"
+    sync
+}
+
+case "${1:-estat}" in
+    estat)
+        echo "ara: $(ara)"
+        echo "propera arrencada: $(propera)"
+        ;;
+    activa)
+        cal_root
+        if [ "$(propera)" = activa ]; then
+            echo "Ja està configurada com a activa."
+        else
+            copia
+            raspi-config nonint enable_overlayfs
+            sync
+        fi
+        echo "propera arrencada: $(propera) (cal reiniciar)"
+        ;;
+    desactiva)
+        cal_root
+        if [ "$(propera)" = inactiva ]; then
+            echo "Ja està configurada com a inactiva."
+        else
+            copia
+            raspi-config nonint disable_overlayfs
+            sync
+        fi
+        echo "propera arrencada: $(propera) (cal reiniciar)"
+        ;;
+    *)
+        echo "Ús: ardmx-media-proteccio [estat|activa|desactiva]" >&2
+        exit 2
+        ;;
+esac
