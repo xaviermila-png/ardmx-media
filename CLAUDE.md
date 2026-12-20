@@ -33,7 +33,9 @@ Projecte per rebre DMX512 per UART i reproduir vídeo i so en una Raspberry Pi Z
 ## So
 
 - Tot pel DAC PCM5102A (`dtoverlay=hifiberry-dac`, targeta `sndrpihifiberry`) amb mescla dmix: dispositiu ALSA `ardmx_dac` de `/etc/alsa/conf.d/60-ardmx-media.conf`. `config.ini` `[so] sortida = i2s`; `hdmi` només per a proves.
-- La Pi s'ha d'alimentar amb una font de paret: per l'USB de l'ordinador el DAC fa un murmuri constant.
+- La Pi s'ha d'alimentar amb una font de paret de 2,5 A o més: per l'USB de l'ordinador el DAC fa un murmuri constant, i amb 2 A es reinicia amb el vídeo 1080p, la música i un efecte alhora.
+- Capa de so: dos `mpv` només d'àudio (`/run/ardmx-media/so-a.sock`, `so-b.sock`) per al fos encadenat; efectes: un altre (`efectes.sock`). La imatge d'un efecte `.mp4` la fa l'`mpv` de la pantalla amb `aid=no`.
+- Continguts de so: `/srv/ardmx-media/audio/` (`.mp3`, `.wav`) i `/srv/ardmx-media/efectes/` (`.mp3`, `.wav`, `.mp4`).
 - Només un procés pot tenir la pantalla DRM: abans de provar un `mpv` a mà, atura `ardmx-media.service`.
 - Per què `vo=gpu` i `hwdec=no`: a la Zero 2W, `--vo=drm` o `--hwdec=v4l2m2m-copy` perden la meitat de les imatges d'un vídeo 1080p30; `vo=gpu` amb descodificació per CPU el reprodueix sense pèrdues (~165 % CPU).
 - Continguts: `/srv/ardmx-media/visual/` (`.mp4`, `.jpg`, `.png`), numerats pel prefix del nom. La llista es llegeix en arrencar el servei: després de copiar fitxers, `sudo systemctl restart ardmx-media`.

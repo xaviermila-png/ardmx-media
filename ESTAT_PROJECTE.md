@@ -4,7 +4,7 @@ Data: 20 de desembre de 2026
 
 ## Pas actual
 
-**Resum (20/12/2026): passos 1 a 6 validats per l'usuari. El següent és el pas 7 (capa de so i efectes).**
+**Resum (20/12/2026): passos 1 a 7 validats per l'usuari. El següent és el pas 8 (capa d'ordres i `ardmx-media-ctl`).**
 
 Què fa ara el sistema:
 - Sense DMX: la carta d'ajust (a l'arrencada i 5 s després de perdre'l), sencera i sense so.
@@ -12,11 +12,13 @@ Què fa ara el sistema:
   - Canal 1: visual (0 o sense fitxer, negre; vídeo o foto de `/srv/ardmx-media/visual/`).
   - Canal 2: mode d'imatge (0–63 bucle, 64–127 un cop, 128–191 pausa, 192–255 stop).
   - Canal 3: brillantor (0 negre, 255 original). Canal 4: durada del fos en canviar de visual (0–10 s). Canal 5: volum del vídeo.
-  - Canals 6 a 12 (so i efectes): es llegeixen i es veuen al monitor, però encara no fan res (pas 7).
+  - Canal 6: música (`/srv/ardmx-media/audio/`). Canal 7: mode de so (com el canal 2). Canal 8: volum de la música. Canal 9: durada del fos d'àudio encadenat (0–10 s).
+  - Canal 10: efecte (`/srv/ardmx-media/efectes/`), es dispara en canviar a un valor diferent de 0. Canal 11: volum dels efectes. Canal 12: mode de l'efecte (0–63 un cop, 64–127 bucle).
+  - Un efecte `.mp4` només es veu amb el canal 1 a 0; amb un visual, només sona.
 - So: tot pel DAC PCM5102A (jack), amb mescla dmix (`sortida = i2s` a `config.ini`). `sortida = hdmi` només per a proves.
 - Monitor en directe: `ssh -t xavier@192.168.1.105 ardmx-media-monitor`.
-- Important per a les escenes: posar el canal 3 i el canal 5 a 255, o la pantalla queda negra i muda.
-- **La Pi s'ha d'alimentar amb una font de paret pròpia** (connector `PWR`), no per l'USB d'un ordinador: per l'USB de l'ordinador el DAC fa un murmuri constant (vegeu «Pas 6»).
+- Important per a les escenes: posar el canal 3 i els volums (canals 5, 8 i 11) a 255, o la pantalla queda negra i sense so.
+- **La Pi s'ha d'alimentar amb una font de paret pròpia de 2,5 A o més** (connector `PWR`): per l'USB de l'ordinador el DAC fa un murmuri constant (vegeu «Pas 6»), i amb una font de 2 A la Pi es reiniciava amb el vídeo 1080p, la música i un efecte alhora (vegeu «Pas 7»).
 - Amb `sortida = hdmi`, el so només surt si la Pi arrenca amb el monitor encès (sense EDID no hi ha àudio HDMI).
 
 ### Historial
@@ -94,6 +96,29 @@ Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
 - El registre és volàtil (no hi ha journal persistent): no es pot veure l'arrencada anterior. Les hores del principi de l'arrencada són les que tenia desades `fake-hwclock`, i salten quan s'ajusta el rellotge per NTP.
 
 Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-config/README.md`. Les còpies `*.ardmx-backup-before-*` només existeixen a la targeta vella.
+
+## Pas 7: capa de so i efectes (20/12/2026)
+
+Validat per l'usuari el 20/12/2026 (etiqueta `pas7-validat`).
+
+- Fitxers de prova (generats amb `ffmpeg` a la Pi): `audio/01_to_baix.mp3` (220 Hz, 30 s), `audio/02_to_alt.mp3` (660 Hz, 30 s), `efectes/01_bip.wav`, `efectes/02_doble_bip.mp3` i `efectes/03_llamp.mp4` (2,5 s, tres flaixos blancs sobre negre i un tro).
+- Decisions de l'usuari (20/12/2026):
+  - Efecte `.mp4` a la pantalla (Visual 0) i el Visual passa a un número: el visual surt de seguida i el so de l'efecte **continua** fins al final.
+  - La imatge d'un efecte `.mp4` obeeix la brillantor del canal 3.
+  - Fos d'àudio **encadenat** (els ambients, per exemple grills → ocells, no han de tenir un silenci al mig): l'actual baixa i el nou puja alhora, cadascun amb la durada sencera del canal 9.
+  - En tornar el DMX: la música torna a començar; un efecte en bucle torna a sonar si el canal el manté; un efecte un cop no es repeteix fins que el canal passi per 0.
+- Implementació:
+  - `so.py`: dos `mpv` només d'àudio (`/run/ardmx-media/so-a.sock` i `so-b.sock`) que s'alternen per al fos encadenat. Els quatre modes reutilitzen `CapaImatge` (el negre és silenci). Si l'àudio canvia a mig fos, el reproductor que s'apagava es reaprofita.
+  - `efectes.py`: un `mpv` només d'àudio (`efectes.sock`, `keep-open=no`). Detecció de dispars, un cop / bucle, final de l'efecte per `idle-active` (amb 0,5 s de marge en començar).
+  - La imatge d'un efecte `.mp4` la dibuixa l'`mpv` de la pantalla amb `aid=no` (sense so) i `start=` a la posició del so, perquè només un procés pot tenir la pantalla DRM.
+  - `reproductor.py`: `ClientMpv` (IPC comú), `ReproductorAudio`, `carregar_efecte`. Els `mpv` de so no fan caure el servei: si un s'atura, es torna a engegar cada 5 s com a màxim.
+  - Monitor: línia «So / Efecte».
+- Proves locals: 130, totes correctes.
+- **Reinicis amb la font de 2 A:** a la prova 7 (vídeo 1080p + música + efecte) la Pi es reiniciava de cop, i després entrava en un cicle de reinicis perquè en arrencar el DMX ho tornava a carregar tot. Reproduït sense el servei (quatre `mpv` a mà). Amb una font més gran, una prova de 10 minuts amb tota la càrrega: cap caiguda de voltatge (`throttled=0x0` en 539 mesures), temperatura estable a ~67 °C, ~120 MB de memòria lliure. La càrrega és alta: el vídeo ~280 % de CPU i cada `mpv` de so ~10–20 %, amb una càrrega mitjana de ~6,5.
+- Possible estalvi no aplicat: desactivar els complements de l'`mpv` (`--load-scripts=no`, `--osc=no`, etc.) fa baixar cada `mpv` de so d'un 11 % a un 9 % de CPU i 8 MB de memòria.
+- La Pi té el *watchdog* de maquinari actiu (`RuntimeWatchdogSec=1m`, de Raspberry Pi OS).
+
+Proves de l'usuari (20/12/2026), totes correctes: foto amb música en bucle; efectes per sobre de la música sense aturar-la; efecte `.mp4` vist i sentit amb el Visual a 0, i només sentit amb una foto; efecte en bucle aturat en posar el canal a 0; fos encadenat entre les dues músiques sense silenci; vídeo 1080p, música i efecte junts sense talls (amb la font nova); sense DMX, carta i silenci, i en tornar, la música torna a començar.
 
 ## Pas 6: tot el so pel DAC PCM5102A (20/12/2026)
 
@@ -225,44 +250,47 @@ Hipòtesi:
 - Targeta SD nova: Raspberry Pi OS Lite 64 bits (Debian 13 trixie, imatge del 18/12/2026), kernel 6.18. Adreça 192.168.1.105 (si `ardmxvideo.local` no es resol, fer servir l'adreça).
 - `ardmx-media` actiu i habilitat. `getty@tty1`, `serial-getty@ttyAMA0` i `serial-getty@ttyS0` emmascarats. A la targeta nova no hi ha `ardmx-weston` ni `ardmx-video`.
 - UART del DMX: `/dev/serial0` → `/dev/ttyAMA0` (`enable_uart=1`, `dtoverlay=miniuart-bt`).
-- DAC: `dtoverlay=hifiberry-dac`; `/etc/alsa/conf.d/60-ardmx-media.conf`; `config.ini` amb `sortida = i2s`. Alimentació per font de paret.
+- DAC: `dtoverlay=hifiberry-dac`; `/etc/alsa/conf.d/60-ardmx-media.conf`; `config.ini` amb `sortida = i2s`. Alimentació per font de paret de 2,5 A o més.
+- Continguts de prova: `audio/01_to_baix.mp3`, `audio/02_to_alt.mp3`, `efectes/01_bip.wav`, `efectes/02_doble_bip.mp3`, `efectes/03_llamp.mp4`.
 - `cmdline.txt`: consola a tty3, HDMI forçat a 1920×1080 amb blanking reduït (`video=HDMI-A-1:1920x1080MR@60D`, funciona sense EDID), `quiet`, sense consola sèrie. Còpia de l'anterior: `cmdline.txt.ardmx-backup-before-rb`.
 - Visuals: `01_movie.mp4`, `02_video_20220718_sense_so.mp4`, `03_estrella_reis.jpg`.
 - Còpies sense secrets a `pi-config/` (targeta nova) i `pi-config/antiga/` (targeta vella).
 
 ## Codi
 
-- `src/ardmx_media/main.py`: bucle principal; decideix carta / negre / fitxer segons el DMX.
+- `src/ardmx_media/main.py`: bucle principal; decideix carta / negre / fitxer segons el DMX i coordina les tres capes.
 - `src/ardmx_media/dmx.py`: `LectorDMX` (250000 baud, 8N2).
 - `src/ardmx_media/canals.py`: descodificació dels 12 canals i filtre de 3 trames.
 - `tools/ardmx-media-monitor`: monitor en directe (llegeix `/run/ardmx-media-estat/estat.json`).
-- `src/ardmx_media/continguts.py`: llista numerada de `visual/`.
+- `src/ardmx_media/continguts.py`: llistes numerades de `visual/`, `audio/` i `efectes/`.
+- `src/ardmx_media/so.py`: capa de so amb fos encadenat (dos `mpv`).
+- `src/ardmx_media/efectes.py`: capa d'efectes (un `mpv`).
 - `src/ardmx_media/imatge.py`: capa d'imatge (visual i els 4 modes) i fos d'imatge (`FosImatge`).
-- `src/ardmx_media/reproductor.py`: un sol `mpv` amb IPC; sortida forçada a 1920×1080; brillantor (`contrast`) i volum; fotos reduïdes a 1920×1080.
+- `src/ardmx_media/reproductor.py`: `mpv` de la pantalla (sortida forçada a 1920×1080, brillantor amb `contrast`, volum, fotos reduïdes a 1920×1080, imatge dels efectes) i `mpv` només d'àudio, tots amb IPC.
 - `src/ardmx_media/config.py`: `/etc/ardmx-media/config.ini`.
 - `carta.png` (1920×1080) es genera amb `generar_carta.py`.
-- Proves locals: `.venv/Scripts/python.exe -m unittest discover -s tests`: 88, totes correctes.
+- Proves locals: `.venv/Scripts/python.exe -m unittest discover -s tests`: 88, totes correctes (130).
 
 ## Què falta (v1)
 
 - Pas 3: validat.
-- Pas 4: validat. Pas 5: validat. Pas 6: validat. Pas 7: capa de so i efectes. Pas 8: ordres i `ardmx-media-ctl`.
+- Pas 4: validat. Pas 5: validat. Pas 6: validat. Pas 7: validat. Pas 8: ordres i `ardmx-media-ctl`.
 - Pas 9: sistema de només lectura (protegeix la targeta dels talls de corrent). Cal confirmació de l'usuari abans de fer-lo.
 
 ## GitHub
 
-- `proves`: branca de treball, amb els passos 1 a 6 validats.
-- `main`: passos 1 a 5 (fusionada des de `proves` el 20/12/2026, commit `1a3206e`). El pas 6 encara no s'hi ha portat; es fusionarà quan l'usuari ho demani.
-- Etiquetes dels estats validats: `pas2-validat`, `pas3-validat`, `pas4-validat`, `pas5-validat`, `pas6-validat`.
+- `proves`: branca de treball, amb els passos 1 a 7 validats.
+- `main`: passos 1 a 6 (fusionada des de `proves` el 20/12/2026, commit `b176191`). El pas 7 encara no s'hi ha portat; es fusionarà quan l'usuari ho demani.
+- Etiquetes dels estats validats: `pas2-validat` a `pas7-validat`.
 - Els vídeos i les fotos de l'espectacle no van al repositori (`.gitignore`); els originals són a la carpeta del projecte del PC.
 
 ## Següent acció
 
-1. Pas 7: capa de so (música) i efectes, amb la mescla de tres sons.
+1. Pas 8: capa d'ordres i `ardmx-media-ctl` (estat, adreça, sortida de so, llista de continguts, proves de visual, àudio i efecte, identifica't).
 2. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 
 ## Rollback
 
-- Codi: `git checkout pas6-validat` (o l'etiqueta del pas que es vulgui), desplegar a `~/ardmx-media` i `sudo ./install.sh`.
+- Codi: `git checkout pas7-validat` (o l'etiqueta del pas que es vulgui), desplegar a `~/ardmx-media` i `sudo ./install.sh`.
 - Arrencada: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-original /boot/firmware/cmdline.txt` (i el mateix amb `config.txt`), i `sudo reboot`. Sense SSH: des del PC, a la partició `bootfs`.
 - Detalls a `pi-config/README.md`. No es canvien Wi-Fi ni SSH.
