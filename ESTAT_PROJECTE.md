@@ -1,8 +1,23 @@
 # Estat del projecte ARDMX Media
 
-Data: 19 de desembre de 2026
+Data: 20 de desembre de 2026
 
 ## Pas actual
+
+**Resum (20/12/2026): passos 1 a 5 validats per l'usuari. El següent és el pas 6 (so pel DAC), que l'usuari ha deixat per a més endavant.** Per fer-lo cal saber a quins pins està connectat el DAC i tenir-hi un altaveu o uns auriculars; caldrà afegir `dtoverlay=hifiberry-dac` a `config.txt` (amb còpia de seguretat i permís de l'usuari).
+
+Què fa ara el sistema:
+- Sense DMX: la carta d'ajust (a l'arrencada i 5 s després de perdre'l), sencera i sense so.
+- Amb DMX, a l'adreça 1 (12 canals):
+  - Canal 1: visual (0 o sense fitxer, negre; vídeo o foto de `/srv/ardmx-media/visual/`).
+  - Canal 2: mode d'imatge (0–63 bucle, 64–127 un cop, 128–191 pausa, 192–255 stop).
+  - Canal 3: brillantor (0 negre, 255 original). Canal 4: durada del fos en canviar de visual (0–10 s). Canal 5: volum del vídeo.
+  - Canals 6 a 12 (so i efectes): es llegeixen i es veuen al monitor, però encara no fan res (passos 6 i 7).
+- Monitor en directe: `ssh -t xavier@192.168.1.105 ardmx-media-monitor`.
+- Important per a les escenes: posar el canal 3 i el canal 5 a 255, o la pantalla queda negra i muda.
+- Limitació temporal: el so surt per HDMI només si la Pi arrenca amb el monitor encès (sense EDID no hi ha àudio HDMI). Desapareix amb el DAC.
+
+### Historial
 
 **Pas 2 tancat i validat per l'usuari el 18/12/2026** (subpassos 1, 2b, 2c i consola amagada), i **tornat a validar el 19/12/2026 amb la targeta SD nova** (etiqueta `pas2-validat`). `proves` fusionada a `main` el 19/12/2026. Diagnòstic de trames/s fet (vegeu més avall). **Pas 3 validat per l'usuari el 19/12/2026** amb el monitor i l'app ARDMX (etiqueta `pas3-validat`). **Pas 4 validat per l'usuari el 19/12/2026** (etiqueta `pas4-validat`), amb la correcció de les franges negres. **Pas 5 validat per l'usuari el 20/12/2026** (etiqueta `pas5-validat`).
 
@@ -190,12 +205,12 @@ Hipòtesi:
 - Els pocs errors de trama amb 255 (12 en 30 s, 0 amb altres valors) són marginals: no fan perdre trames. Si al pas 3 hi ha valors erronis amb canals alts, és el primer que s'ha de mirar.
 - No cal canviar el codi abans del pas 3. L'eina `ardmx-media-monitor` del pas 3 permetrà veure aquests números en directe sense aturar el servei.
 
-## Estat de la Pi (19/12/2026)
+## Estat de la Pi (20/12/2026)
 
 - Targeta SD nova: Raspberry Pi OS Lite 64 bits (Debian 13 trixie, imatge del 18/12/2026), kernel 6.18. Adreça 192.168.1.105 (si `ardmxvideo.local` no es resol, fer servir l'adreça).
 - `ardmx-media` actiu i habilitat. `getty@tty1`, `serial-getty@ttyAMA0` i `serial-getty@ttyS0` emmascarats. A la targeta nova no hi ha `ardmx-weston` ni `ardmx-video`.
 - UART del DMX: `/dev/serial0` → `/dev/ttyAMA0` (`enable_uart=1`, `dtoverlay=miniuart-bt`).
-- `cmdline.txt`: consola a tty3, HDMI forçat a 1920×1080, `quiet`, sense consola sèrie.
+- `cmdline.txt`: consola a tty3, HDMI forçat a 1920×1080 amb blanking reduït (`video=HDMI-A-1:1920x1080MR@60D`, funciona sense EDID), `quiet`, sense consola sèrie. Còpia de l'anterior: `cmdline.txt.ardmx-backup-before-rb`.
 - Visuals: `01_movie.mp4`, `02_video_20220718_sense_so.mp4`, `03_estrella_reis.jpg`.
 - Còpies sense secrets a `pi-config/` (targeta nova) i `pi-config/antiga/` (targeta vella).
 
@@ -206,11 +221,11 @@ Hipòtesi:
 - `src/ardmx_media/canals.py`: descodificació dels 12 canals i filtre de 3 trames.
 - `tools/ardmx-media-monitor`: monitor en directe (llegeix `/run/ardmx-media-estat/estat.json`).
 - `src/ardmx_media/continguts.py`: llista numerada de `visual/`.
-- `src/ardmx_media/imatge.py`: capa d'imatge (visual i els 4 modes).
-- `src/ardmx_media/reproductor.py`: un sol `mpv` amb IPC; fotos reduïdes a 1920×1080.
+- `src/ardmx_media/imatge.py`: capa d'imatge (visual i els 4 modes) i fos d'imatge (`FosImatge`).
+- `src/ardmx_media/reproductor.py`: un sol `mpv` amb IPC; sortida forçada a 1920×1080; brillantor (`contrast`) i volum; fotos reduïdes a 1920×1080.
 - `src/ardmx_media/config.py`: `/etc/ardmx-media/config.ini`.
 - `carta.png` (1920×1080) es genera amb `generar_carta.py`.
-- Proves locals: `.venv/Scripts/python.exe -m unittest discover -s tests`, totes correctes.
+- Proves locals: `.venv/Scripts/python.exe -m unittest discover -s tests`: 88, totes correctes.
 
 ## Què falta (v1)
 
@@ -220,8 +235,9 @@ Hipòtesi:
 
 ## GitHub
 
-- `main`: pas 2 (fusionada des de `proves` el 19/12/2026, avanç ràpid fins a `73939d0`).
-- `proves`: pas 2 validat. Etiqueta `pas2-validat` a l'estat validat del 19/12/2026.
+- `proves`: branca de treball, amb els passos 1 a 5 validats (últim commit: «Pas 5 validat per l'usuari» i el resum d'estat del 20/12/2026).
+- `main`: pas 2 (commit `73939d0`, 19/12/2026). Els passos 3 a 5 encara no s'hi han portat; es fusionarà quan l'usuari ho demani.
+- Etiquetes dels estats validats: `pas2-validat`, `pas3-validat`, `pas4-validat`, `pas5-validat`.
 - Els vídeos i les fotos de l'espectacle no van al repositori (`.gitignore`); els originals són a la carpeta del projecte del PC.
 
 ## Següent acció
@@ -231,6 +247,6 @@ Hipòtesi:
 
 ## Rollback
 
-- Codi: `git checkout pas2-validat`, desplegar a `~/ardmx-media` i `sudo ./install.sh`.
+- Codi: `git checkout pas5-validat` (o l'etiqueta del pas que es vulgui), desplegar a `~/ardmx-media` i `sudo ./install.sh`.
 - Arrencada: `sudo cp -a /boot/firmware/cmdline.txt.ardmx-backup-original /boot/firmware/cmdline.txt` (i el mateix amb `config.txt`), i `sudo reboot`. Sense SSH: des del PC, a la partició `bootfs`.
 - Detalls a `pi-config/README.md`. No es canvien Wi-Fi ni SSH.
