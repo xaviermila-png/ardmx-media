@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Servei principal de l'ARDMX Media: lectura DMX, 12 canals i capa d'imatge."""
+"""Servei principal de l'ARDMX Media: lectura DMX, 12 canals i capes d'imatge, so i efectes."""
 
 import json
 import logging
@@ -11,10 +11,18 @@ import serial
 
 from .canals import EstatCanals, canals, durada_fos
 from .config import avisa_unica, llegir_config, adreca_dmx
-from .continguts import llista_visuals
+from .continguts import llista_audios, llista_efectes, llista_visuals
 from .dmx import LectorDMX, obrir_port
+from .efectes import CapaEfectes
 from .imatge import CapaImatge, FosImatge
-from .reproductor import Pantalla
+from .reproductor import Pantalla, ReproductorAudio
+from .so import CapaSo
+
+RUTA_SOCL_SO_A = "/run/ardmx-media/so-a.sock"
+RUTA_SOCL_SO_B = "/run/ardmx-media/so-b.sock"
+RUTA_SOCL_EFECTES = "/run/ardmx-media/efectes.sock"
+# Si un mpv de so s'atura, es torna a engegar com a molt cada tants segons.
+INTERVAL_REENGEGADA = 5
 
 INTERVAL_ESTAT = 10
 # Estat en directe per a ardmx-media-monitor: a /run (memòria), mai a la SD.
@@ -103,6 +111,36 @@ def pantalla_desitjada(estat_dmx, visual, visuals):
     return ("fitxer", ruta)
 
 
+def objectiu_so(estat_dmx, audio, audios):
+    """Què ha de sonar a la capa de so: ("carta", None), ("negre", None) o ("fitxer", ruta)."""
+    if estat_dmx == "carta":
+        return ("carta", None)
+    ruta = audios.get(audio) if audio else None
+    if ruta is None:
+        return ("negre", None)
+    return ("fitxer", ruta)
+
+
+def amb_imatge_efecte(a_mostrar, factor, estat_dmx, imatge_efecte):
+    """La imatge d'un efecte .mp4 només es veu si la pantalla és negra (Visual 0).
+
+    Retorna (què es mostra, factor). Amb un visual o la carta, l'efecte no
+    interromp mai la imatge.
+    """
+    if imatge_efecte is not None and estat_dmx != "carta" and a_mostrar[0] == "negre":
+        return imatge_efecte, 1.0
+    return a_mostrar, factor
+
+
+def engegar_audio(ruta_socl, sortida, keep_open, nom):
+    reproductor = ReproductorAudio(ruta_socl, sortida, keep_open=keep_open, nom=nom)
+    try:
+        reproductor.iniciar()
+    except Exception as error:
+        logging.error("No s'ha pogut engegar l'mpv de %s: %s; continuo sense", nom, error)
+    return reproductor
+
+
 def bucle(principal=None):
     config = llegir_config()
     base = adreca_dmx(config)
@@ -111,8 +149,20 @@ def bucle(principal=None):
 
     visuals = llista_visuals(config.get("general", "carpeta"))
 
-    pantalla = Pantalla(sortida_so=config.get("so", "sortida"))
+    carpeta = config.get("general", "carpeta")
+    audios = llista_audios(carpeta)
+    efectes = llista_efectes(carpeta)
+
+    sortida = config.get("so", "sortida")
+    pantalla = Pantalla(sortida_so=sortida)
     pantalla.iniciar()
+
+    so_a = engegar_audio(RUTA_SOCL_SO_A, sortida, True, "so A")
+    so_b = engegar_audio(RUTA_SOCL_SO_B, sortida, True, "so B")
+    rep_efectes = engegar_audio(RUTA_SOCL_EFECTES, sortida, False, "efectes")
+    capa_so = CapaSo(so_a, so_b)
+    capa_efectes = CapaEfectes(rep_efectes)
+    ult_reengegada = 0.0
 
     port = obrir_port()
     lector = LectorDMX()
@@ -129,7 +179,11 @@ def bucle(principal=None):
     brillantor_enviada = None
     volum_enviat = None
     error_pantalla = None
+    error_so = None
+    error_efectes = None
     visual_estable = None
+    audio_estable = None
+    efecte_estable = None
 
     try:
         while True:
@@ -162,8 +216,38 @@ def bucle(principal=None):
                 if visual_estable and visual_estable not in visuals:
                     logging.warning("Visual %d inexistent: pantalla negra", visual_estable)
 
+            if estat_canals.valor("audio") != audio_estable:
+                audio_estable = estat_canals.valor("audio")
+                if audio_estable and audio_estable not in audios:
+                    logging.warning("Àudio %d inexistent: silenci", audio_estable)
+            if estat_canals.valor("efecte") != efecte_estable:
+                efecte_estable = estat_canals.valor("efecte")
+                if efecte_estable and efecte_estable not in efectes:
+                    logging.warning("Efecte %d inexistent: no sona res", efecte_estable)
+
             if not pantalla.viu():
                 raise RuntimeError("mpv s'ha aturat; surto perquè systemd reiniciï el servei")
+
+            # Un mpv de so aturat no fa caure el servei (la pantalla mana):
+            # es torna a engegar, com a molt cada INTERVAL_REENGEGADA segons.
+            if time.monotonic() - ult_reengegada >= INTERVAL_REENGEGADA:
+                for veu_o_capa, atribut in ((capa_so.veus[0], "reproductor"),
+                                            (capa_so.veus[1], "reproductor"),
+                                            (capa_efectes, "reproductor")):
+                    rep = getattr(veu_o_capa, atribut)
+                    if not rep.viu():
+                        ult_reengegada = time.monotonic()
+                        logging.error("L'mpv de %s s'ha aturat; el torno a engegar", rep.nom)
+                        rep.aturar()
+                        nou = engegar_audio(rep.ruta_socl, sortida, rep.keep_open, rep.nom)
+                        setattr(veu_o_capa, atribut, nou)
+                        if atribut == "reproductor" and hasattr(veu_o_capa, "capa"):
+                            veu_o_capa.capa = CapaImatge(nou)
+                            veu_o_capa.capa.mostrant = ("carta", None)
+                            veu_o_capa.volum_enviat = None
+                        else:
+                            capa_efectes.ruta = None
+                            capa_efectes.volum_enviat = None
 
             ara = time.monotonic()
             carta_sense_dmx = config.getint("pantalla", "carta_sense_dmx")
@@ -172,6 +256,21 @@ def bucle(principal=None):
             mode_imatge = estat_canals.valor("mode_imatge")
             durada = durada_fos(estat_canals.valor("fos_imatge") or 0)
             a_mostrar, factor = fos_imatge.actualitza(ara, objectiu, durada)
+
+            # Efectes abans que la imatge: la imatge d'un efecte .mp4 depèn de si sona.
+            try:
+                if capa_efectes.actualitza(
+                        ara, estat_dmx == "carta", efecte_estable,
+                        efectes.get(efecte_estable) if efecte_estable else None,
+                        estat_canals.valor("mode_efecte"), estat_canals.valor("volum_efectes")):
+                    logging.debug("Efecte: %s", capa_efectes.text())
+                error_efectes = None
+            except Exception as error:
+                if str(error) != error_efectes:
+                    logging.error("No s'ha pogut aplicar l'efecte: %s", error)
+                    error_efectes = str(error)
+            a_mostrar, factor = amb_imatge_efecte(a_mostrar, factor, estat_dmx,
+                                                  capa_efectes.imatge_mp4())
             brillantor, volum = nivells_imatge(
                 a_mostrar, factor,
                 estat_canals.valor("brillantor"), estat_canals.valor("volum_video"))
@@ -186,7 +285,9 @@ def bucle(principal=None):
                         or (volum != volum_enviat and volum in (0.0, 1.0)):
                     pantalla.posar_volum(volum)
                     volum_enviat = volum
-                if capa_imatge.actualitza(a_mostrar, mode_imatge):
+                if capa_imatge.actualitza(a_mostrar, mode_imatge,
+                                          bucle_efecte=capa_efectes.bucle,
+                                          inici_efecte=capa_efectes.reproductor.posicio):
                     if capa_imatge.mostrant[0] == "carta":
                         logging.info("Sense DMX: mostro la carta d'ajust")
                     else:
@@ -199,10 +300,27 @@ def bucle(principal=None):
                     logging.error("No s'ha pogut canviar la pantalla: %s", error)
                     error_pantalla = str(error)
 
+            try:
+                if capa_so.actualitza(
+                        ara, objectiu_so(estat_dmx, audio_estable, audios),
+                        estat_canals.valor("mode_so"),
+                        durada_fos(estat_canals.valor("fos_audio") or 0),
+                        estat_canals.valor("volum_so")):
+                    logging.debug("So: %s", capa_so.text())
+                error_so = None
+            except Exception as error:
+                if str(error) != error_so:
+                    logging.error("No s'ha pogut aplicar la capa de so: %s", error)
+                    error_so = str(error)
+
             ara = time.monotonic()
             mostrant = capa_imatge.mostrant
-            text_pantalla = mostrant[0] if mostrant[0] != "fitxer" else (
-                f"{os.path.basename(mostrant[1])} ({capa_imatge.mode})")
+            if mostrant[0] == "fitxer":
+                text_pantalla = f"{os.path.basename(mostrant[1])} ({capa_imatge.mode})"
+            elif mostrant[0] == "efecte":
+                text_pantalla = f"efecte {os.path.basename(mostrant[1][0])}"
+            else:
+                text_pantalla = mostrant[0]
             if ara - ult_publicacio >= INTERVAL_PUBLICACIO:
                 publicar_estat({
                     "t": time.time(),
@@ -214,6 +332,8 @@ def bucle(principal=None):
                     "totals": lector.totals(),
                     "ultim_start": lector.ultim_start,
                     "pantalla": text_pantalla,
+                    "so": capa_so.text(),
+                    "efecte": capa_efectes.text(),
                 })
                 ult_publicacio = ara
 
@@ -226,7 +346,8 @@ def bucle(principal=None):
                     "breaks/s=%.1f bytes/s=%.0f start=%s "
                     "visual=%s mode=%s brillantor=%s volum_video=%s "
                     "audio=%s mode_so=%s volum_so=%s "
-                    "efecte=%s mode_efecte=%s volum_efectes=%s pantalla=%s",
+                    "efecte=%s mode_efecte=%s volum_efectes=%s pantalla=%s "
+                    "so=%s sonant=%s",
                     base,
                     lector.n_trames / dt,
                     lector.n_errors,
@@ -238,14 +359,17 @@ def bucle(principal=None):
                     v["audio"], v["mode_so"], v["volum_so"],
                     v["efecte"], v["mode_efecte"], v["volum_efectes"],
                     text_pantalla,
+                    capa_so.text(), capa_efectes.text(),
                 )
                 lector.reset_comptadors()
                 ultim_estat = ara
     finally:
-        try:
-            pantalla.aturar()
-        except Exception:
-            pass
+        for rep in (pantalla, capa_so.veus[0].reproductor, capa_so.veus[1].reproductor,
+                    capa_efectes.reproductor):
+            try:
+                rep.aturar()
+            except Exception:
+                pass
         port.close()
 
 

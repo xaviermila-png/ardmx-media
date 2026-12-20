@@ -5,7 +5,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "src"))
 
-from ardmx_media.continguts import EXTENSIONS_VISUAL, llista_numerada, llista_visuals
+from ardmx_media.continguts import (EXTENSIONS_VISUAL, llista_audios, llista_efectes,
+                                    llista_numerada, llista_visuals)
 
 
 def crea(carpeta, *noms):
@@ -49,6 +50,23 @@ class ProvesNumeracio(unittest.TestCase):
     def test_carpeta_inexistent(self):
         with tempfile.TemporaryDirectory() as arrel:
             self.assertEqual(llista_visuals(os.path.join(arrel, "no-hi-es")), {})
+
+
+class ProvesCarpetesDeSo(unittest.TestCase):
+    def test_audio_i_efectes(self):
+        with tempfile.TemporaryDirectory() as general:
+            for sub in ("audio", "efectes"):
+                os.makedirs(os.path.join(general, sub))
+            crea(os.path.join(general, "audio"), "01_grills.mp3", "02_ocells.wav", "03_video.mp4")
+            crea(os.path.join(general, "efectes"), "01_bip.wav", "02_doble.mp3", "03_llamp.mp4",
+                 "04_foto.jpg")
+            self.assertEqual(sorted(llista_audios(general)), [1, 2])
+            self.assertEqual(sorted(llista_efectes(general)), [1, 2, 3])
+
+    def test_carpeta_que_no_existeix(self):
+        with tempfile.TemporaryDirectory() as general:
+            with self.assertLogs(level="WARNING"):
+                self.assertEqual(llista_audios(general), {})
 
 
 if __name__ == "__main__":

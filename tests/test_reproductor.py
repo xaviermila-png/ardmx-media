@@ -5,7 +5,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(__file__)), "src"))
 
-from ardmx_media.reproductor import OPCIONS_FOTO, Pantalla, arguments_mpv, ordre_fitxer
+from ardmx_media.reproductor import (OPCIONS_FOTO, Pantalla, ReproductorAudio, arguments_audio,
+                                     arguments_mpv, ordre_fitxer)
 
 
 class ProvesPantalla(unittest.TestCase):
@@ -72,6 +73,49 @@ class ProvesPantalla(unittest.TestCase):
     def test_video_sense_filtre(self):
         self.assertEqual(ordre_fitxer("/v/01_pastors.mp4"), ["loadfile", "/v/01_pastors.mp4", "replace"])
 
+
+
+class ProvesPas7(unittest.TestCase):
+    def test_opcions_per_fitxer(self):
+        self.assertEqual(ordre_fitxer("/e/03_llamp.mp4", "aid=no"),
+                         ["loadfile", "/e/03_llamp.mp4", "replace", -1, "aid=no"])
+        self.assertEqual(ordre_fitxer("/v/03_foto.jpg", "aid=no")[-1], OPCIONS_FOTO + ",aid=no")
+
+    def test_arguments_audio(self):
+        args = arguments_audio("/run/ardmx-media/so-a.sock")
+        self.assertIn("--no-video", args)
+        self.assertIn("--audio-device=alsa/ardmx_dac", args)
+        self.assertIn("--keep-open=yes", args)
+        self.assertIn("--input-ipc-server=/run/ardmx-media/so-a.sock", args)
+        self.assertFalse(any(a.startswith("--vo=") or "drm" in a for a in args))
+        efectes = arguments_audio("/run/ardmx-media/efectes.sock", "hdmi", keep_open=False)
+        self.assertIn("--keep-open=no", efectes)
+        self.assertIn("--audio-device=alsa/default:CARD=vc4hdmi", efectes)
+
+    def enregistra(self, objecte):
+        ordres = []
+        objecte.ordre = lambda *a: ordres.append(list(a))
+        return ordres
+
+    def test_imatge_de_l_efecte_sense_so(self):
+        pantalla = Pantalla()
+        ordres = self.enregistra(pantalla)
+        pantalla.carregar_efecte("/e/03_llamp.mp4", bucle=False, inici=1.5)
+        self.assertEqual(ordres[-1], ["loadfile", "/e/03_llamp.mp4", "replace", -1, "aid=no,start=1.50"])
+        pantalla.carregar_efecte("/e/03_llamp.mp4", bucle=True)
+        self.assertEqual(ordres[-1], ["loadfile", "/e/03_llamp.mp4", "replace", -1, "aid=no"])
+        self.assertIn(["set_property", "loop-file", "inf"], ordres)
+
+    def test_reproductor_audio(self):
+        rep = ReproductorAudio("/tmp/x.sock")
+        ordres = self.enregistra(rep)
+        rep.carregar("/a/01.mp3", bucle=True, pausa=False)
+        self.assertEqual(ordres[-1], ["loadfile", "/a/01.mp3", "replace"])
+        rep.mostrar_negra()
+        rep.mostrar_carta()
+        self.assertEqual(ordres[-2:], [["stop"], ["stop"]])
+        rep.posar_volum(0.5)
+        self.assertEqual(ordres[-1], ["set_property", "volume", 50.0])
 
 
 class ProvesNivellsMpv(unittest.TestCase):

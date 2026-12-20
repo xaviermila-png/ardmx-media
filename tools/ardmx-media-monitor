@@ -87,6 +87,8 @@ def pinta(estat, historial):
     linies.append(f"{taxa}   errors {totals['errors']}   descartades {totals['descartades']}"
                   f"   start {'-' if start is None else f'0x{start:02X}'}")
     linies.append(f"Pantalla: {estat['pantalla']}")
+    if "so" in estat:
+        linies.append(f"So: {estat['so']}   Efecte: {estat.get('efecte', '-')}")
     linies.append("")
     linies.append(f"{'Canal':>5}  {'DMX':>3}  {'Capa':<8}{'Funció':<17}{'Rebut':>5}  Valor aplicat")
     crus = estat["crus"] or [None] * 12

@@ -13,10 +13,18 @@ Regles (ESPECIFICACIO_v1.md, secció 5, «Comportament de la capa d'imatge»):
   queda aturat a la primera imatge; en stop, negre).
 - Fotos: es veuen en qualsevol mode excepte stop.
 
+Efectes .mp4 (pas 7): amb el Visual a 0 (negre), la imatge d'un efecte .mp4
+es mostra a la pantalla, sense el so (el so el fa el reproductor d'efectes).
+Amb qualsevol visual a la pantalla, l'efecte no la interromp mai.
+
 Aquesta classe no parla amb l'mpv directament: fa servir un objecte pantalla
 (`reproductor.Pantalla`, o un de simulat a les proves) amb aquests mètodes:
 mostrar_carta(), mostrar_negra(), carregar(ruta, bucle, pausa),
-posar_bucle(bool), posar_pausa(bool), ha_acabat() i reiniciar_en_bucle().
+posar_bucle(bool), posar_pausa(bool), ha_acabat() i reiniciar_en_bucle();
+i, per a la imatge dels efectes, carregar_efecte(ruta, bucle, inici).
+
+La capa de so (`so.py`) fa servir aquesta mateixa classe amb un reproductor
+d'àudio: el «negre» hi és silenci.
 """
 
 MODE_PER_DEFECTE = "bucle"
@@ -32,16 +40,24 @@ class CapaImatge:
         # Visual seleccionat mentre el mode és stop: si després passa a pausa,
         # continua negre (no hi ha cap imatge per congelar).
         self.ruta_en_stop = None
+        self.bucle_efecte = None
 
-    def actualitza(self, objectiu, mode):
+    def actualitza(self, objectiu, mode, bucle_efecte=False, inici_efecte=None):
         """Aplica l'objectiu de pantalla i el mode. Retorna True si ha canviat res.
 
-        `objectiu` és ("carta", None), ("negre", None) o ("fitxer", ruta), com
-        el retorna `main.pantalla_desitjada`. Si falla una ordre a l'mpv, l'estat
-        no s'actualitza i es torna a intentar a la volta següent.
+        `objectiu` és ("carta", None), ("negre", None), ("fitxer", ruta) o
+        ("efecte", (ruta, dispar)). Si falla una ordre a l'mpv, l'estat no
+        s'actualitza i es torna a intentar a la volta següent.
+
+        Per a un efecte: `bucle_efecte` és el mode de l'efecte i `inici_efecte`
+        una funció que retorna on és el so de l'efecte (en segons), perquè la
+        imatge comenci al mateix punt.
         """
         mode = mode or MODE_PER_DEFECTE
         tipus, ruta = objectiu
+
+        if tipus == "efecte":
+            return self._efecte(objectiu, bucle_efecte, inici_efecte)
 
         if tipus == "carta":
             if self.mostrant[0] == "carta":
@@ -85,6 +101,20 @@ class CapaImatge:
                 self.pantalla.posar_pausa(False)
         self.mode = mode
         return True
+
+    def _efecte(self, objectiu, bucle, inici_efecte):
+        if self.mostrant != objectiu:
+            inici = inici_efecte() if inici_efecte else 0.0
+            self.pantalla.carregar_efecte(objectiu[1][0], bucle, inici)
+            self.mostrant = objectiu
+            self.bucle_efecte = bucle
+            self.ruta_en_stop = None
+            return True
+        if bucle != self.bucle_efecte:
+            self.pantalla.posar_bucle(bucle)
+            self.bucle_efecte = bucle
+            return True
+        return False
 
     def _negre(self, mode, ruta_en_stop):
         canvi = self.mostrant[0] != "negre"

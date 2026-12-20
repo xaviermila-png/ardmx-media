@@ -73,69 +73,37 @@ def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL, mode_drm=MODE_DRM,
     ]
 
 
-def ordre_fitxer(ruta):
-    """Ordre IPC per carregar un fitxer; les fotos amb el filtre de reducció."""
+def ordre_fitxer(ruta, opcions=None):
+    """Ordre IPC per carregar un fitxer; les fotos amb el filtre de reducció.
+
+    `opcions` són opcions de l'mpv només per a aquest fitxer (per exemple
+    "aid=no,start=1.5"), separades per comes.
+    """
+    llista = []
     if os.path.splitext(ruta)[1].lower() in EXTENSIONS_FOTO:
+        llista.append(OPCIONS_FOTO)
+    if opcions:
+        llista.append(opcions)
+    if llista:
         # loadfile <fitxer> <mode> <índex> <opcions> (mpv >= 0.38)
-        return ["loadfile", ruta, "replace", -1, OPCIONS_FOTO]
+        return ["loadfile", ruta, "replace", -1, ",".join(llista)]
     return ["loadfile", ruta, "replace"]
 
 
-class Pantalla:
-    def __init__(self, ruta_negra=RUTA_NEGRA, ruta_carta=RUTA_CARTA,
-                 ruta_socl=RUTA_SOCL, sortida_so="i2s"):
-        self.sortida_so = sortida_so
-        self.ruta_negra = ruta_negra
-        self.ruta_carta = ruta_carta
+class ClientMpv:
+    """Un procés mpv controlat per IPC (sòcol Unix, JSON)."""
+
+    def __init__(self, ruta_socl):
         self.ruta_socl = ruta_socl
         self.proc = None
         self.connexio = None
         self._peticio = 0
 
-    def generar_negra(self):
-        os.makedirs(os.path.dirname(self.ruta_negra), exist_ok=True)
-        with open(self.ruta_negra, "w", encoding="ascii") as fitxer:
-            fitxer.write("P3\n16 16\n255\n")
-            fitxer.write(("0 0 0 " * 256).strip() + "\n")
-
-    def iniciar(self):
-        self.generar_negra()
-        if not os.path.isfile(self.ruta_carta):
-            raise FileNotFoundError(f"No existeix la carta d'ajust: {self.ruta_carta}")
-        self._engegar(MODE_DRM)
-        if self._sortida_preparada():
-            return
-        # La pantalla no ofereix 1920x1080: es torna a engegar amb el mode que
-        # triï l'mpv, perquè la pantalla no quedi mai sense control.
-        logging.warning("L'mpv no pot mostrar imatge amb el mode %s; l'engego amb el mode per defecte",
-                        MODE_DRM)
-        self.aturar()
-        self._engegar(None)
-        if not self._sortida_preparada():
-            logging.error("L'mpv no mostra imatge ni amb el mode per defecte")
-
-    def _sortida_preparada(self):
-        """Espera que l'mpv tingui la sortida de vídeo configurada (mostra la carta)."""
-        limit = time.monotonic() + TEMPS_VO
-        while time.monotonic() < limit:
-            try:
-                if self.consulta("vo-configured"):
-                    dimensions = self.consulta("osd-dimensions") or {}
-                    logging.info("Sortida de vídeo: %sx%s", dimensions.get("w"), dimensions.get("h"))
-                    return True
-            except (RuntimeError, TimeoutError):
-                pass
-            if not self.viu():
-                return False
-            time.sleep(0.1)
-        return False
-
-    def _engegar(self, mode_drm):
+    def _engegar_proces(self, arguments):
         if os.path.exists(self.ruta_socl):
             os.unlink(self.ruta_socl)
 
-        self.proc = subprocess.Popen(arguments_mpv(self.ruta_carta, self.ruta_socl, mode_drm,
-                                                   self.sortida_so))
+        self.proc = subprocess.Popen(arguments)
 
         for _ in range(100):
             if os.path.exists(self.ruta_socl):
@@ -166,7 +134,7 @@ class Pantalla:
 
     def ordre(self, *args):
         if self.connexio is None:
-            raise RuntimeError("Pantalla no està iniciada")
+            raise RuntimeError("mpv no està iniciat")
         self._buida()
         missatge = json.dumps({"command": list(args)}) + "\n"
         self.connexio.sendall(missatge.encode("utf-8"))
@@ -174,7 +142,7 @@ class Pantalla:
     def consulta(self, propietat, temps_maxim=0.5):
         """Llegeix una propietat de l'mpv i n'espera la resposta."""
         if self.connexio is None:
-            raise RuntimeError("Pantalla no està iniciada")
+            raise RuntimeError("mpv no està iniciat")
         self._buida()
         self._peticio += 1
         id_peticio = self._peticio
@@ -215,6 +183,74 @@ class Pantalla:
                 return
             if not dades:
                 raise ConnectionError("mpv ha tancat el sòcol IPC")
+
+    def aturar(self):
+        if self.connexio is not None:
+            try:
+                self.connexio.close()
+            except Exception:
+                pass
+            self.connexio = None
+        if self.proc is not None:
+            try:
+                if self.proc.poll() is None:
+                    self.proc.terminate()
+                    # Espera que alliberi la pantalla DRM abans d'engegar-ne un altre.
+                    self.proc.wait(timeout=3)
+            except Exception:
+                pass
+            self.proc = None
+
+
+class Pantalla(ClientMpv):
+    def __init__(self, ruta_negra=RUTA_NEGRA, ruta_carta=RUTA_CARTA,
+                 ruta_socl=RUTA_SOCL, sortida_so="i2s"):
+        super().__init__(ruta_socl)
+        self.sortida_so = sortida_so
+        self.ruta_negra = ruta_negra
+        self.ruta_carta = ruta_carta
+
+    def generar_negra(self):
+        os.makedirs(os.path.dirname(self.ruta_negra), exist_ok=True)
+        with open(self.ruta_negra, "w", encoding="ascii") as fitxer:
+            fitxer.write("P3\n16 16\n255\n")
+            fitxer.write(("0 0 0 " * 256).strip() + "\n")
+
+    def iniciar(self):
+        self.generar_negra()
+        if not os.path.isfile(self.ruta_carta):
+            raise FileNotFoundError(f"No existeix la carta d'ajust: {self.ruta_carta}")
+        self._engegar(MODE_DRM)
+        if self._sortida_preparada():
+            return
+        # La pantalla no ofereix 1920x1080: es torna a engegar amb el mode que
+        # triï l'mpv, perquè la pantalla no quedi mai sense control.
+        logging.warning("L'mpv no pot mostrar imatge amb el mode %s; l'engego amb el mode per defecte",
+                        MODE_DRM)
+        self.aturar()
+        self._engegar(None)
+        if not self._sortida_preparada():
+            logging.error("L'mpv no mostra imatge ni amb el mode per defecte")
+
+    def _sortida_preparada(self):
+        """Espera que l'mpv tingui la sortida de vídeo configurada (mostra la carta)."""
+        limit = time.monotonic() + TEMPS_VO
+        while time.monotonic() < limit:
+            try:
+                if self.consulta("vo-configured"):
+                    dimensions = self.consulta("osd-dimensions") or {}
+                    logging.info("Sortida de vídeo: %sx%s", dimensions.get("w"), dimensions.get("h"))
+                    return True
+            except (RuntimeError, TimeoutError):
+                pass
+            if not self.viu():
+                return False
+            time.sleep(0.1)
+        return False
+
+    def _engegar(self, mode_drm):
+        self._engegar_proces(arguments_mpv(self.ruta_carta, self.ruta_socl, mode_drm,
+                                           self.sortida_so))
 
     def mostrar_negra(self):
         self.ordre("loadfile", self.ruta_negra, "replace")
@@ -269,19 +305,93 @@ class Pantalla:
         self.ordre("seek", 0, "absolute")
         self.posar_pausa(False)
 
-    def aturar(self):
-        if self.connexio is not None:
-            try:
-                self.connexio.close()
-            except Exception:
-                pass
-            self.connexio = None
-        if self.proc is not None:
-            try:
-                if self.proc.poll() is None:
-                    self.proc.terminate()
-                    # Espera que alliberi la pantalla DRM abans d'engegar-ne un altre.
-                    self.proc.wait(timeout=3)
-            except Exception:
-                pass
-            self.proc = None
+    def carregar_efecte(self, ruta, bucle, inici=0.0):
+        """Mostra la imatge d'un efecte .mp4 (amb el Visual a 0), sense el seu so.
+
+        El so de l'efecte el reprodueix el reproductor d'efectes; aquí només es
+        dibuixa la imatge, des de `inici` segons perquè vagi amb el so.
+        """
+        self.posar_pausa(False)
+        self.posar_bucle(bucle)
+        opcions = "aid=no" + (f",start={inici:.2f}" if inici > 0.05 else "")
+        self.ordre(*ordre_fitxer(ruta, opcions))
+
+
+def arguments_audio(ruta_socl, sortida_so="i2s", keep_open=True):
+    """Opcions d'un mpv només de so (música o efectes), sense pantalla."""
+    return [
+        "mpv",
+        "--config=no",
+        f"--audio-device={DISPOSITIUS_SO[sortida_so]}",
+        # Només so: d'un efecte .mp4 no es descodifica la imatge.
+        "--no-video",
+        "--idle=yes",
+        # Música en mode un cop: en acabar es queda al final (com el vídeo).
+        # Efectes: en acabar, l'mpv queda inactiu (idle-active).
+        f"--keep-open={'yes' if keep_open else 'no'}",
+        "--no-terminal",
+        "--volume=0",
+        f"--input-ipc-server={ruta_socl}",
+    ]
+
+
+class ReproductorAudio(ClientMpv):
+    """Un mpv només de so per a la capa de so o per als efectes.
+
+    Té els mateixos mètodes que la pantalla que fa servir `imatge.CapaImatge`
+    (mostrar_negra = silenci), perquè la capa de so reutilitzi les regles dels
+    modes de la capa d'imatge.
+    """
+
+    def __init__(self, ruta_socl, sortida_so="i2s", keep_open=True, nom="so"):
+        super().__init__(ruta_socl)
+        self.sortida_so = sortida_so
+        self.keep_open = keep_open
+        self.nom = nom
+
+    def iniciar(self):
+        self._engegar_proces(arguments_audio(self.ruta_socl, self.sortida_so, self.keep_open))
+
+    def silenci(self):
+        """Atura el fitxer actual (l'mpv queda inactiu, sense so)."""
+        self.ordre("stop")
+
+    # Interfície de pantalla per a CapaImatge: el negre i la carta són silenci.
+    mostrar_negra = silenci
+    mostrar_carta = silenci
+
+    def carregar(self, ruta, bucle, pausa, inici=0.0):
+        self.posar_pausa(pausa)
+        self.posar_bucle(bucle)
+        opcions = f"start={inici:.2f}" if inici > 0.05 else None
+        self.ordre(*ordre_fitxer(ruta, opcions))
+
+    def posar_bucle(self, bucle):
+        self.ordre("set_property", "loop-file", "inf" if bucle else "no")
+
+    def posar_pausa(self, pausa):
+        self.ordre("set_property", "pause", bool(pausa))
+
+    def ha_acabat(self):
+        return bool(self.consulta("eof-reached"))
+
+    def inactiu(self):
+        """True si no reprodueix res (efecte acabat o aturat)."""
+        return bool(self.consulta("idle-active"))
+
+    def posicio(self):
+        """Segons des del principi del fitxer actual (0 si no n'hi ha)."""
+        try:
+            return float(self.consulta("time-pos") or 0.0)
+        except (RuntimeError, TypeError, ValueError):
+            return 0.0
+
+    def reiniciar_en_bucle(self):
+        self.posar_bucle(True)
+        self.ordre("seek", 0, "absolute")
+        self.posar_pausa(False)
+
+    def posar_volum(self, nivell):
+        """Volum de 0 (silenci) a 1 (màxim). L'mpv hi aplica una corba cúbica."""
+        nivell = min(max(nivell, 0.0), 1.0)
+        self.ordre("set_property", "volume", round(100 * nivell, 1))

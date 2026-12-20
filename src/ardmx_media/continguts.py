@@ -5,6 +5,8 @@ import os
 import re
 
 EXTENSIONS_VISUAL = {".mp4": "video", ".jpg": "foto", ".png": "foto"}
+EXTENSIONS_AUDIO = {".mp3", ".wav"}
+EXTENSIONS_EFECTES = {".mp3", ".wav", ".mp4"}
 
 _PREFIX = re.compile(r"^(\d+)")
 
@@ -48,11 +50,25 @@ def llista_numerada(carpeta, extensions):
     return resultat
 
 
+def _llista(carpeta_general, subcarpeta, extensions, nom):
+    carpeta = os.path.join(carpeta_general, subcarpeta)
+    llista = llista_numerada(carpeta, extensions)
+    logging.info("%ss a %s: %d fitxers", nom.capitalize(), carpeta, len(llista))
+    for numero in sorted(llista):
+        logging.info("  %s %d: %s", nom, numero, os.path.basename(llista[numero]))
+    return llista
+
+
 def llista_visuals(carpeta_general):
     """Llista dels visuals (vídeos i fotos) de `carpeta_general/visual`."""
-    carpeta = os.path.join(carpeta_general, "visual")
-    visuals = llista_numerada(carpeta, EXTENSIONS_VISUAL)
-    logging.info("Visuals a %s: %d fitxers", carpeta, len(visuals))
-    for numero in sorted(visuals):
-        logging.info("  visual %d: %s", numero, os.path.basename(visuals[numero]))
-    return visuals
+    return _llista(carpeta_general, "visual", EXTENSIONS_VISUAL, "visual")
+
+
+def llista_audios(carpeta_general):
+    """Llista de la música i els sons de fons de `carpeta_general/audio`."""
+    return _llista(carpeta_general, "audio", EXTENSIONS_AUDIO, "àudio")
+
+
+def llista_efectes(carpeta_general):
+    """Llista dels efectes de `carpeta_general/efectes`."""
+    return _llista(carpeta_general, "efectes", EXTENSIONS_EFECTES, "efecte")

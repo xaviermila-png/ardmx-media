@@ -65,6 +65,10 @@ class PantallaSimulada:
         ordres, self.ordres = self.ordres, []
         return ordres
 
+    def carregar_efecte(self, ruta, bucle, inici=0.0):
+        self.ordres.append(("efecte", ruta, bucle, inici))
+        self.fitxer, self.bucle, self.pausa = ruta, bucle, False
+
 
 class ProvesCapaImatge(unittest.TestCase):
     def setUp(self):
@@ -252,6 +256,57 @@ class ProvesCapaImatge(unittest.TestCase):
 
 from ardmx_media.imatge import FosImatge
 from ardmx_media.main import nivells_imatge
+
+
+LLAMP = "/srv/ardmx-media/efectes/03_llamp.mp4"
+
+
+def efecte(dispar=1):
+    return ("efecte", (LLAMP, dispar))
+
+
+class ProvesImatgeEfecte(unittest.TestCase):
+    """Pas 7: la imatge d'un efecte .mp4 amb el Visual a 0."""
+
+    def setUp(self):
+        self.pantalla = PantallaSimulada()
+        self.capa = CapaImatge(self.pantalla)
+        self.capa.actualitza(NEGRE, "bucle")
+        self.pantalla.buida()
+
+    def test_es_carrega_sense_so_des_d_on_sona(self):
+        self.capa.actualitza(efecte(), "bucle", bucle_efecte=False, inici_efecte=lambda: 1.2)
+        self.assertEqual(self.pantalla.buida(), [("efecte", LLAMP, False, 1.2)])
+
+    def test_no_es_torna_a_carregar(self):
+        self.capa.actualitza(efecte(), "bucle")
+        self.pantalla.buida()
+        self.assertFalse(self.capa.actualitza(efecte(), "bucle"))
+        self.assertEqual(self.pantalla.buida(), [])
+
+    def test_un_dispar_nou_torna_a_comencar(self):
+        self.capa.actualitza(efecte(1), "bucle")
+        self.pantalla.buida()
+        self.capa.actualitza(efecte(2), "bucle", inici_efecte=lambda: 0.0)
+        self.assertEqual(self.pantalla.buida(), [("efecte", LLAMP, False, 0.0)])
+
+    def test_canvi_de_mode_de_l_efecte(self):
+        self.capa.actualitza(efecte(), "bucle", bucle_efecte=False)
+        self.pantalla.buida()
+        self.capa.actualitza(efecte(), "bucle", bucle_efecte=True)
+        self.assertEqual(self.pantalla.buida(), [("bucle", True)])
+
+    def test_en_acabar_torna_el_negre(self):
+        self.capa.actualitza(efecte(), "bucle")
+        self.pantalla.buida()
+        self.capa.actualitza(NEGRE, "bucle")
+        self.assertEqual(self.pantalla.buida(), ["negra"])
+
+    def test_un_visual_substitueix_l_efecte(self):
+        self.capa.actualitza(efecte(), "bucle")
+        self.pantalla.buida()
+        self.capa.actualitza(fitxer(FOTO), "bucle")
+        self.assertEqual(self.pantalla.buida(), [("carregar", FOTO, True, False)])
 
 
 class ProvesFos(unittest.TestCase):
