@@ -55,6 +55,8 @@ def text_durada(durada):
         return "?"
     if durada == 0:
         return "-"
+    if durada < 10:
+        return f"{durada:.1f} s"
     minuts, segons = divmod(round(durada), 60)
     return f"{minuts}:{segons:02d}"
 
