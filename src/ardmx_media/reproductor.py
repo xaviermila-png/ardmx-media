@@ -27,15 +27,25 @@ OPCIONS_FOTO = "vf=[lavfi=[scale=1920:1080:force_original_aspect_ratio=decrease]
 # `video=HDMI-A-1:1920x1080MR@60D` de cmdline.txt (CVT amb blanking reduït,
 # 138,5 MHz): el 1920x1080 sense «MR» (172,8 MHz) la Zero 2W el rebutja.
 MODE_DRM = "1920x1080"
+
+# Sortida de so segons [so] sortida de config.ini. «i2s» és el DAC PCM5102A
+# amb la mescla dmix de /etc/alsa/conf.d/60-ardmx-media.conf; «hdmi», només
+# per a proves (sense EDID el monitor no accepta àudio).
+DISPOSITIUS_SO = {
+    "i2s": "alsa/ardmx_dac",
+    "hdmi": "alsa/default:CARD=vc4hdmi",
+}
 TEMPS_VO = 15.0  # segons màxims perquè l'mpv mostri la carta (a l'arrencada triga més)
 
 
-def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL, mode_drm=MODE_DRM):
+def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL, mode_drm=MODE_DRM,
+                  sortida_so="i2s"):
     """Construeix les opcions del reproductor DRM permanent."""
     mode = [f"--drm-mode={mode_drm}"] if mode_drm else []
     return [
         "mpv",
         *mode,
+        f"--audio-device={DISPOSITIUS_SO[sortida_so]}",
         "--config=no",
         # vo=gpu sobre DRM/KMS (sense compositor): la GPU escala i converteix els
         # colors. Amb --vo=drm la conversió es fa per CPU i un vídeo 1080p30
@@ -73,7 +83,8 @@ def ordre_fitxer(ruta):
 
 class Pantalla:
     def __init__(self, ruta_negra=RUTA_NEGRA, ruta_carta=RUTA_CARTA,
-                 ruta_socl=RUTA_SOCL):
+                 ruta_socl=RUTA_SOCL, sortida_so="i2s"):
+        self.sortida_so = sortida_so
         self.ruta_negra = ruta_negra
         self.ruta_carta = ruta_carta
         self.ruta_socl = ruta_socl
@@ -123,7 +134,8 @@ class Pantalla:
         if os.path.exists(self.ruta_socl):
             os.unlink(self.ruta_socl)
 
-        self.proc = subprocess.Popen(arguments_mpv(self.ruta_carta, self.ruta_socl, mode_drm))
+        self.proc = subprocess.Popen(arguments_mpv(self.ruta_carta, self.ruta_socl, mode_drm,
+                                                   self.sortida_so))
 
         for _ in range(100):
             if os.path.exists(self.ruta_socl):

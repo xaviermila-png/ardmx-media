@@ -43,6 +43,12 @@ class ProvesPantalla(unittest.TestCase):
         sense_mode = arguments_mpv("/opt/ardmx-media/carta.png", "/run/ardmx-media/mpv.sock", None)
         self.assertFalse(any(arg.startswith("--drm-mode") for arg in sense_mode))
         self.assertNotIn("--audio=no", args)
+        # So pel DAC amb mescla per defecte; HDMI només si es demana (pas 6)
+        self.assertIn("--audio-device=alsa/ardmx_dac", args)
+        hdmi = arguments_mpv("/opt/ardmx-media/carta.png", "/run/ardmx-media/mpv.sock",
+                             sortida_so="hdmi")
+        self.assertIn("--audio-device=alsa/default:CARD=vc4hdmi", hdmi)
+        self.assertNotIn("--audio-device=alsa/ardmx_dac", hdmi)
         # Sense Weston: cap opció de Wayland
         self.assertFalse(any("wayland" in arg for arg in args))
         # La carta és el fitxer inicial

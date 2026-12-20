@@ -17,7 +17,7 @@ class ProvesConfiguracio(unittest.TestCase):
         config = llegir_config(ruta)
 
         self.assertEqual(config.getint("dmx", "adreca"), 1)
-        self.assertEqual(config.get("so", "sortida"), "hdmi")
+        self.assertEqual(config.get("so", "sortida"), "i2s")
 
     def test_configuracio_valida(self):
         with tempfile.TemporaryDirectory() as directori:
@@ -40,7 +40,7 @@ class ProvesConfiguracio(unittest.TestCase):
             config = llegir_config(ruta)
 
             self.assertEqual(config.getint("dmx", "adreca"), 1)
-            self.assertEqual(config.get("so", "sortida"), "hdmi")
+            self.assertEqual(config.get("so", "sortida"), "i2s")
 
     def test_carta_sense_dmx_configurable(self):
         with tempfile.TemporaryDirectory() as directori:

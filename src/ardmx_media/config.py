@@ -9,7 +9,7 @@ RUTA_CONFIG = "/etc/ardmx-media/config.ini"
 
 VALORS_PER_DEFECTE = {
     "dmx": {"adreca": "1"},
-    "so": {"sortida": "hdmi"},
+    "so": {"sortida": "i2s"},
     "general": {"carpeta": "/srv/ardmx-media"},
     "pantalla": {"carta_sense_dmx": "5"},
 }
@@ -43,7 +43,7 @@ def llegir_config(ruta=RUTA_CONFIG):
             llegit.read_file(fitxer)
 
         adreca = llegit.getint("dmx", "adreca", fallback=1)
-        sortida = llegit.get("so", "sortida", fallback="hdmi").strip().lower()
+        sortida = llegit.get("so", "sortida", fallback="i2s").strip().lower()
         carpeta = llegit.get("general", "carpeta", fallback="/srv/ardmx-media").strip()
         carta_sense_dmx = llegit.getint("pantalla", "carta_sense_dmx", fallback=5)
 

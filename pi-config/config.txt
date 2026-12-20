@@ -54,3 +54,4 @@ dtoverlay=nospi10
 [all]
 enable_uart=1
 dtoverlay=miniuart-bt
+dtoverlay=hifiberry-dac

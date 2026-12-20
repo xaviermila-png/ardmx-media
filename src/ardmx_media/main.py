@@ -111,7 +111,7 @@ def bucle(principal=None):
 
     visuals = llista_visuals(config.get("general", "carpeta"))
 
-    pantalla = Pantalla()
+    pantalla = Pantalla(sortida_so=config.get("so", "sortida"))
     pantalla.iniciar()
 
     port = obrir_port()
