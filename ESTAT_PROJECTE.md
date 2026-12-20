@@ -4,7 +4,7 @@ Data: 20 de desembre de 2026
 
 ## Pas actual
 
-**Resum (20/12/2026): passos 1 a 7 validats per l'usuari. El següent és el pas 8 (capa d'ordres i `ardmx-media-ctl`).**
+**Resum (21/12/2026): passos 1 a 7 validats per l'usuari. Pas 8 (capa d'ordres i `ardmx-media-ctl`) desplegat, pendent de validació.** Pendent de l'usuari: provar l'alimentació amb un convertidor de 12 V a 5 V (com a l'espectacle) i el soroll de fons.
 
 Què fa ara el sistema:
 - Sense DMX: la carta d'ajust (a l'arrencada i 5 s després de perdre'l), sencera i sense so.
@@ -17,6 +17,7 @@ Què fa ara el sistema:
   - Un efecte `.mp4` només es veu amb el canal 1 a 0; amb un visual, només sona.
 - So: tot pel DAC PCM5102A (jack), amb mescla dmix (`sortida = i2s` a `config.ini`). `sortida = hdmi` només per a proves.
 - Monitor en directe: `ssh -t xavier@192.168.1.105 ardmx-media-monitor`.
+- Ordres (com l'app a la v2): `ssh xavier@192.168.1.105 ardmx-media-ctl ...` (`estat`, `versio`, `adreca [N]`, `sortida [i2s|hdmi]`, `visuals`, `audios`, `efectes`, `continguts`, `prova visual|audio|efecte N`, `atura`, `identifica`; `--json` per veure la resposta crua).
 - Important per a les escenes: posar el canal 3 i els volums (canals 5, 8 i 11) a 255, o la pantalla queda negra i sense so.
 - **La Pi s'ha d'alimentar amb una font de paret pròpia de 2,5 A o més** (connector `PWR`): per l'USB de l'ordinador el DAC fa un murmuri constant (vegeu «Pas 6»), i amb una font de 2 A la Pi es reiniciava amb el vídeo 1080p, la música i un efecte alhora (vegeu «Pas 7»).
 - Amb `sortida = hdmi`, el so només surt si la Pi arrenca amb el monitor encès (sense EDID no hi ha àudio HDMI).
@@ -96,6 +97,23 @@ Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
 - El registre és volàtil (no hi ha journal persistent): no es pot veure l'arrencada anterior. Les hores del principi de l'arrencada són les que tenia desades `fake-hwclock`, i salten quan s'ajusta el rellotge per NTP.
 
 Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-config/README.md`. Les còpies `*.ardmx-backup-before-*` només existeixen a la targeta vella.
+
+## Pas 8: capa d'ordres i `ardmx-media-ctl` (21/12/2026)
+
+Desplegat a la Pi (commits `cc88152` i següent); pendent de validació per l'usuari.
+
+- Decisions de l'usuari (21/12/2026):
+  - Prova d'un visual o d'un àudio: en bucle fins a `atura`, amb un màxim de 30 s (per si l'app es desconnecta). Un efecte de prova sona un cop.
+  - Durant la prova, brillantor i volum sencers.
+  - La prova passa per davant del DMX només a la seva capa; les altres continuen amb el DMX.
+  - «Identifica't»: 10 s de carta amb l'adreça DMX ben gran i silenci, amb tres bips curts pel DAC al principi. Després torna el DMX, amb el vídeo i la música tal com siguin en aquell moment (des del principi).
+- `ordres.py`: classe `Ordres` (no depèn de qui la crida) amb `versio` (com V64: `{"tipus":"ARDMX_MEDIA","firmware":...,"adreca":...,"canals":12}`), `estat`, `continguts` (llista compacta `[número, nom, tipus, durada]` per capa), `adreca`, `sortida`, `prova`, `atura_prova` i `identifica`. `executa(nom, args)` retorna `{"ok":true,"dades":...}` o `{"ok":false,"error":...}`: el servidor BLE de la v2 només haurà de traduir `!Vxx=valor$` / `!Vxx=?$` a aquestes crides.
+- `ServidorOrdres`: sòcol Unix `/run/ardmx-media-ctl/ordres.sock` (0660, grup `sudo`: `xavier` no necessita `sudo`), una ordre JSON per línia. L'atén el bucle principal sense bloqueig: una ordre no endarrereix el DMX.
+- L'adreça i la sortida es desen a `config.ini` de manera atòmica i s'apliquen a la volta següent del bucle (la sortida de so canvia en calent als quatre `mpv` amb `audio-device`). L'adreça màxima és 501 (abans s'acceptava fins a 507).
+- Les durades es mesuren amb `ffprobe` en un fil a part en arrencar (uns 20–30 s); mentrestant surten com a `?`. `install.sh` instal·la `ffmpeg`.
+- La identificació mostra l'adreça amb `osd-overlay` de l'`mpv` i els bips són `/var/lib/ardmx-media/identifica.wav` (generat pel servei).
+- `config.ini` continua a `/etc/ardmx-media/`; es mourà a la zona d'escriptura al pas 9 (sistema de només lectura).
+- Proves locals: 151 (la del sòcol Unix només s'executa a la Pi: correcta).
 
 ## Pas 7: capa de so i efectes (20/12/2026)
 
@@ -268,13 +286,15 @@ Hipòtesi:
 - `src/ardmx_media/imatge.py`: capa d'imatge (visual i els 4 modes) i fos d'imatge (`FosImatge`).
 - `src/ardmx_media/reproductor.py`: `mpv` de la pantalla (sortida forçada a 1920×1080, brillantor amb `contrast`, volum, fotos reduïdes a 1920×1080, imatge dels efectes) i `mpv` només d'àudio, tots amb IPC.
 - `src/ardmx_media/config.py`: `/etc/ardmx-media/config.ini`.
+- `src/ardmx_media/ordres.py`: capa d'ordres única i servidor del sòcol d'ordres.
+- `tools/ardmx-media-ctl`: ordres per línia d'ordres (fa servir la capa d'ordres).
 - `carta.png` (1920×1080) es genera amb `generar_carta.py`.
-- Proves locals: `.venv/Scripts/python.exe -m unittest discover -s tests`: 88, totes correctes (130).
+- Proves locals: `.venv/Scripts/python.exe -m unittest discover -s tests`: 88, totes correctes (151).
 
 ## Què falta (v1)
 
 - Pas 3: validat.
-- Pas 4: validat. Pas 5: validat. Pas 6: validat. Pas 7: validat. Pas 8: ordres i `ardmx-media-ctl`.
+- Pas 4: validat. Pas 5: validat. Pas 6: validat. Pas 7: validat. Pas 8: desplegat, pendent de validació.
 - Pas 9: sistema de només lectura (protegeix la targeta dels talls de corrent). Cal confirmació de l'usuari abans de fer-lo.
 
 ## GitHub
@@ -286,7 +306,8 @@ Hipòtesi:
 
 ## Següent acció
 
-1. Pas 8: capa d'ordres i `ardmx-media-ctl` (estat, adreça, sortida de so, llista de continguts, proves de visual, àudio i efecte, identifica't).
+1. Validar el pas 8 amb `ardmx-media-ctl`.
+2. Alimentació amb el convertidor de 12 V a 5 V i soroll de fons (l'usuari).
 2. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 
 ## Rollback
