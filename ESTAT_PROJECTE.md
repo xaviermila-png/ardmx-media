@@ -4,7 +4,7 @@ Data: 20 de desembre de 2026
 
 ## Pas actual
 
-**Resum (21/12/2026): passos 1 a 8 validats per l'usuari. El següent és el pas 9 (robustesa als talls de corrent, amb confirmació prèvia de l'usuari).** Pendent de l'usuari: provar l'alimentació amb un convertidor de 12 V a 5 V (com a l'espectacle) i el soroll de fons.
+**Resum (22/12/2026): passos 1 a 8, 9a (partició de dades) i 9b (llapis USB) validats per l'usuari.** Pendent del pas 9: la protecció de només lectura i la prova de 20 talls de corrent, al final del projecte.
 
 Què fa ara el sistema:
 - Sense DMX: la carta d'ajust (a l'arrencada i 5 s després de perdre'l), sencera i sense so.
@@ -98,7 +98,7 @@ Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
 
 Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-config/README.md`. Les còpies `*.ardmx-backup-before-*` només existeixen a la targeta vella.
 
-## Llapis USB: càrrega i còpia de seguretat (21/12/2026, pendent de validar)
+## Pas 9b: llapis USB, càrrega i còpia de seguretat (21/12/2026, validat el 22/12/2026)
 
 Decisions de l'usuari (21/12/2026):
 - Només amb ordre (a la v2, des de l'app). Endollar el llapis no fa res sol.
@@ -128,7 +128,9 @@ Com funciona (`src/ardmx_media/usb.py`):
   - Còpia de seguretat: llapis buit (crea `ardmx-media/`); el pla no toca res; mirall que no toca la resta del llapis ni `LLEGEIX-ARDMX.txt`; fitxers sense número; idèntic i contingut diferent; treure el llapis a mitja còpia; sense espai; fitxer de més de 4 GB en FAT32 (i bé en exFAT); majúscules en FAT.
 - Compte: una carpeta **buida** dins `ardmx-media/` del llapis buida la mateixa carpeta de la Pi en carregar (és el mirall). El pla ho mostra abans.
 
-Proves reals al llapis: les fa l'usuari. Per indicació seva, no s'executa cap pas que esborri. La càrrega en mirall (amb les carpetes a l'arrel, abans d'aquest canvi) l'ha executada l'usuari i ha anat bé.
+Proves reals al llapis: les fa l'usuari. Per indicació seva, no s'executa cap pas que esborri.
+
+**Validat per l'usuari el 22/12/2026** (etiqueta `pas9b-validat`): còpia de seguretat (`usb desa`), càrrega en mirall des d'`ardmx-media/` i el bucle de l'efecte amb el canal 12 a 255, tot correcte.
 
 Problema vist (ja existia, no ve d'aquest canvi): cada cop que el servei es **reinicia** (per exemple, en desplegar), el primer `mpv` no crea el sòcol IPC (`mpv no ha creat el sòcol IPC`) i systemd el torna a arrencar: uns 9 s de pantalla sense control. En arrencar la Pi no passa. Pendent de mirar.
 
@@ -427,9 +429,9 @@ Hipòtesi:
 
 ## GitHub
 
-- `proves`: branca de treball, amb els passos 1 a 8 i el 9a validats.
-- `main`: passos 1 a 8 (fusionada des de `proves` el 21/12/2026, commit `fe6f151`).
-- Etiquetes dels estats validats: `pas2-validat` a `pas8-validat`, i `pas9a-validat`.
+- `proves`: branca de treball, amb els passos 1 a 8, 9a i 9b validats.
+- `main`: passos 1 a 8, 9a i 9b (portada des de `proves` el 22/12/2026).
+- Etiquetes dels estats validats: `pas2-validat` a `pas8-validat`, `pas9a-validat` i `pas9b-validat`.
 - Els vídeos i les fotos de l'espectacle no van al repositori (`.gitignore`); els originals són a la carpeta del projecte del PC.
 
 ## Següent acció
@@ -437,7 +439,7 @@ Hipòtesi:
 1. Fet (21/12): convertidor de 12 V a 5 V, sense caigudes de voltatge ni soroll.
 2. Fet: imatge de la targeta, verificada amb un segon lector. Fet: el llapis USB per OTG es detecta sense caigudes de tensió.
 3. Fet: pas 9a, partició de dades a `/data`, validat. La protecció de només lectura, al final del projecte.
-4. Llapis USB dins `ardmx-media/`: càrrega (`usb`, `usb copia`) i còpia de seguretat (`usb desa`, `usb desa copia`): fetes, pendents de la prova de l'usuari.
+4. Fet: pas 9b, llapis USB dins `ardmx-media/` (càrrega i còpia de seguretat), validat el 22/12.
 5. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 6. Mirar per què el primer `mpv` falla cada cop que es reinicia el servei.
 
