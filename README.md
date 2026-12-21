@@ -11,9 +11,9 @@ Sistema per a Raspberry Pi Zero 2 W que rep DMX512 per UART i reprodueix vídeos
 - Per veure i sentir un visual, la brillantor i el volum han d'estar a 255 (0 = negre i silenci).
 - Monitor en directe: `ardmx-media-monitor`.
 - Arrencada sense text de consola a la pantalla.
-- So pel DAC PCM5102A (I²S, `dtoverlay=hifiberry-dac`) amb mescla ALSA dmix (`alsa/60-ardmx-media.conf`). La Pi s'ha d'alimentar amb una font de paret pròpia.
+- So pel DAC PCM5102A (I²S, `dtoverlay=hifiberry-dac`) amb mescla ALSA dmix (`alsa/60-ardmx-media.conf`). La Pi s'alimenta amb un convertidor de 12 V a 5 V pels pins 2 (+5 V) i 6 (GND).
 - Capa de so (canals 6–9, música de `/srv/ardmx-media/audio/` amb fos encadenat) i efectes (canals 10–12, `/srv/ardmx-media/efectes/`; un `.mp4` només es veu amb el Visual a 0).
-- La Pi necessita una font de paret de 2,5 A o més: amb 2 A es reinicia amb tota la càrrega.
+- Alimentació: convertidor de 12 V a 5 V (LM2596, 2 A) pels pins 2 i 6, ajustat a 5,1–5,2 V als pins, amb el potenciòmetre fixat i la placa amb separadors. Validat amb tota la càrrega el 21/12/2026. Per a proves al banc, font de paret de 2,5 A o més pel `PWR` (amb 2 A es reinicia amb tota la càrrega).
 - Capa d'ordres (`ordres.py`) i `ardmx-media-ctl`: estat, versió, adreça i sortida en calent, llista de continguts, proves i «identifica't».
 - Pendent: sistema de només lectura (pas 9).
 

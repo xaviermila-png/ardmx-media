@@ -19,7 +19,7 @@ Què fa ara el sistema:
 - Monitor en directe: `ssh -t xavier@192.168.1.105 ardmx-media-monitor`.
 - Ordres (com l'app a la v2): `ssh xavier@192.168.1.105 ardmx-media-ctl ...` (`estat`, `versio`, `adreca [N]`, `sortida [i2s|hdmi]`, `visuals`, `audios`, `efectes`, `continguts`, `prova visual|audio|efecte N`, `atura`, `identifica`, `usb`, `usb copia`; `--json` per veure la resposta crua).
 - Important per a les escenes: posar el canal 3 i els volums (canals 5, 8 i 11) a 255, o la pantalla queda negra i sense so.
-- **La Pi s'ha d'alimentar amb una font de paret pròpia de 2,5 A o més** (connector `PWR`): per l'USB de l'ordinador el DAC fa un murmuri constant (vegeu «Pas 6»), i amb una font de 2 A la Pi es reiniciava amb el vídeo 1080p, la música i un efecte alhora (vegeu «Pas 7»).
+- **Alimentació de l'espectacle: convertidor de 12 V a 5 V pels pins 2 (+5 V) i 6 (GND), res al connector `PWR`.** Validat el 21/12/2026 amb tota la càrrega durant 10 min: cap caiguda de tensió (`throttled=0x0`), cap reinici i cap soroll al DAC. Convertidor: regulador LM2596 de 2 A amb voltímetre: sortida ajustada a 5,1–5,2 V mesurada als pins de la Pi amb el vídeo en marxa, potenciòmetre fixat amb laca o cola perquè no es desajusti, i placa muntada amb separadors. Per a proves al banc, una font de paret de 2,5 A o més pel `PWR`: per l'USB de l'ordinador el DAC fa un murmuri constant (vegeu «Pas 6»), i amb una font de 2 A la Pi es reiniciava amb el vídeo 1080p, la música i un efecte alhora (vegeu «Pas 7»).
 - Amb `sortida = hdmi`, el so només surt si la Pi arrenca amb el monitor encès (sense EDID no hi ha àudio HDMI).
 
 ### Historial
@@ -395,7 +395,7 @@ Hipòtesi:
 - Targeta SD nova: Raspberry Pi OS Lite 64 bits (Debian 13 trixie, imatge del 18/12/2026), kernel 6.18. Adreça 192.168.1.105 (si `ardmxvideo.local` no es resol, fer servir l'adreça).
 - `ardmx-media` actiu i habilitat. `getty@tty1`, `serial-getty@ttyAMA0` i `serial-getty@ttyS0` emmascarats. A la targeta nova no hi ha `ardmx-weston` ni `ardmx-video`.
 - UART del DMX: `/dev/serial0` → `/dev/ttyAMA0` (`enable_uart=1`, `dtoverlay=miniuart-bt`).
-- DAC: `dtoverlay=hifiberry-dac`; `/etc/alsa/conf.d/60-ardmx-media.conf`; `config.ini` amb `sortida = i2s`. Alimentació per font de paret de 2,5 A o més.
+- DAC: `dtoverlay=hifiberry-dac`; `/etc/alsa/conf.d/60-ardmx-media.conf`; `config.ini` amb `sortida = i2s`. Alimentació: convertidor de 12 V a 5 V pels pins 2 i 6 (per a proves al banc, font de paret de 2,5 A o més pel `PWR`).
 - Continguts de prova: `audio/01_to_baix.mp3`, `audio/02_to_alt.mp3`, `efectes/01_bip.wav`, `efectes/02_doble_bip.mp3`, `efectes/03_llamp.mp4`.
 - `cmdline.txt`: consola a tty3, HDMI forçat a 1920×1080 amb blanking reduït (`video=HDMI-A-1:1920x1080MR@60D`, funciona sense EDID), `quiet`, sense consola sèrie. Còpia de l'anterior: `cmdline.txt.ardmx-backup-before-rb`.
 - Visuals: `01_movie.mp4`, `02_video_20220718_sense_so.mp4`, `03_estrella_reis.jpg`.

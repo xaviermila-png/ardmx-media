@@ -34,7 +34,7 @@ Projecte per rebre DMX512 per UART i reproduir vídeo i so en una Raspberry Pi Z
 ## So
 
 - Tot pel DAC PCM5102A (`dtoverlay=hifiberry-dac`, targeta `sndrpihifiberry`) amb mescla dmix: dispositiu ALSA `ardmx_dac` de `/etc/alsa/conf.d/60-ardmx-media.conf`. `config.ini` `[so] sortida = i2s`; `hdmi` només per a proves.
-- Alimentació de l'espectacle: convertidor de 12 V a 5 V pels pins 2 (+5 V) i 6 (GND), res al connector `PWR`; provat el 21/12/2026 amb tota la càrrega, sense caigudes ni soroll. Per a proves, una font de paret de 2,5 A o més: per l'USB de l'ordinador el DAC fa un murmuri constant, i amb 2 A es reinicia amb el vídeo 1080p, la música i un efecte alhora.
+- Alimentació de l'espectacle: convertidor de 12 V a 5 V pels pins 2 (+5 V) i 6 (GND), res al connector `PWR`; provat el 21/12/2026 amb tota la càrrega, sense caigudes ni soroll. Convertidor: regulador LM2596 de 2 A amb voltímetre: sortida ajustada a 5,1–5,2 V mesurada als pins de la Pi amb el vídeo en marxa, potenciòmetre fixat amb laca o cola perquè no es desajusti, i placa muntada amb separadors. Per a proves, una font de paret de 2,5 A o més: per l'USB de l'ordinador el DAC fa un murmuri constant, i amb 2 A es reinicia amb el vídeo 1080p, la música i un efecte alhora.
 - Capa de so: dos `mpv` només d'àudio (`/run/ardmx-media/so-a.sock`, `so-b.sock`) per al fos encadenat; efectes: un altre (`efectes.sock`). La imatge d'un efecte `.mp4` la fa l'`mpv` de la pantalla amb `aid=no`.
 - Continguts de so: `/srv/ardmx-media/audio/` (`.mp3`, `.wav`) i `/srv/ardmx-media/efectes/` (`.mp3`, `.wav`, `.mp4`).
 - Només un procés pot tenir la pantalla DRM: abans de provar un `mpv` a mà, atura `ardmx-media.service`.
