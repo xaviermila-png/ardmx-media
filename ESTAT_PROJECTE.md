@@ -150,12 +150,13 @@ Proves reals al llapis: les fa l'usuari. Per indicació seva, no s'executa cap p
 
 - Adreça per defecte 451 a `config.py` (valor per defecte i de reserva), a la `config.ini` de fàbrica d'`install.sh`, a `pi-config/config.ini` i a l'especificació.
 - La Pi ja és a 451 (`ardmx-media-ctl adreca 451`): el monitor mostra els canals 451–462.
-- Falta: l'ARDMX ha d'enviar els canals 451–462 i comprovar que el mòdul els obeeix.
+- Comprovat amb l'ARDMX als canals 451–462: 40 trames/s, 0 errors; el monitor mostra els 12 canals i el mòdul reprodueix vídeo 1, música 1 i tro en bucle. Falta la validació a la pantalla.
 
 ## Memòria i intercanvi (22/12/2026, mesura)
 
 - L'intercanvi **no és a la targeta**: és `zram0` (415 MB a la RAM, zstd). En repòs: 81 MB d'intercanvi comprimits en 19 MB de RAM (~4:1).
 - `rpi-swap` hi afegeix un fitxer de reserva a la targeta (`/var/swap`, 415 MB, per `/dev/loop0`) on `rpi-zram-writeback.timer` escriu les pàgines inactives. Encara no hi ha escrit res, però amb la protecció de només lectura no hi pot ser.
+- **Amb càrrega** (vídeo 1080p en bucle, música, tro en bucle; 22/12/2026): disponible 100–104 MB, lliure 80–87 MB, memòria cau 55 MB; intercanvi zram 88 MB (18 MB de RAM). PSS: pantalla 85 MB, efectes 25, so-a 14, so-b 2. CPU de l'mpv de pantalla 150–285 %; temperatura 62,8 °C; `throttled=0x0`. Moviment d'intercanvi baix (ràfegues de ~8 MB), ~6 fallades majors/s; `kswapd0` puntualment al 80 %.
 - Pla per al pas 4: `/etc/rpi/swap.conf` amb `[Main] Mechanism=zram` (només zram, sense fitxer ni temporitzador) i esborrar `/var/swap`, amb còpia de seguretat i permís abans.
 
 ## Arrencada: negre fins al DMX i carta als 5 s sense DMX (22/12/2026, comprovat)
