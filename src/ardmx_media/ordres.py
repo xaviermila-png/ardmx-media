@@ -17,6 +17,8 @@ Proves i DMX conviuen (decisions de l'usuari, 21/12/2026):
 - Durant la prova, la brillantor i el volum són sencers.
 - «Identifica't»: 10 s de carta d'ajust amb l'adreça DMX ben gran, tot el so
   en silenci excepte tres bips curts al principi. Després torna el DMX.
+- «usb» copia els continguts d'un llapis USB a /data en segon pla (vegeu
+  usb.py); «usb_estat» en dona el progrés i el resultat de cada fitxer.
 """
 
 import json
@@ -80,7 +82,8 @@ class Ordres:
 
     `servei` ha de tenir: `control` (EstatControl), `llistes` (diccionari amb
     "visual", "audio" i "efecte" → {número: ruta}), `durades` (objecte amb
-    `durada(ruta)`), `ruta_config` i `rellotge()` (temps monotònic).
+    `durada(ruta)`), `ruta_config`, `rellotge()` (temps monotònic) i `usb`
+    (objecte CopiaUsb).
     """
 
     def __init__(self, servei):
@@ -189,9 +192,21 @@ class Ordres:
             return None
         return f"{prova['capa']} {prova['numero']} ({os.path.basename(prova['ruta'])})"
 
+    # --- Llapis USB ---------------------------------------------------------
+    def usb(self):
+        """Comença a copiar els continguts del llapis. Si ja copia, no en comença cap altra."""
+        comencada = self.servei.usb.comenca()
+        if comencada:
+            logging.info("Ordre: còpia des del llapis USB")
+        return {"comencada": comencada, "en_curs": True}
+
+    def usb_estat(self, des_de=0):
+        """Progrés de la còpia: les files a partir de la número `des_de`."""
+        return self.servei.usb.estat(max(0, _enter(des_de, "des_de")))
+
     # --- Despatx ----------------------------------------------------------
     ORDRES = ("versio", "estat", "continguts", "adreca", "sortida",
-              "prova", "atura_prova", "identifica")
+              "prova", "atura_prova", "identifica", "usb", "usb_estat")
 
     def executa(self, nom, args=()):
         """Executa una ordre pel nom. Retorna {"ok": True, "dades": ...} o un error."""

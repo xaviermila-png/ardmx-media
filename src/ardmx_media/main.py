@@ -13,6 +13,7 @@ import serial
 from .canals import EstatCanals, canals, durada_fos
 from .config import RUTA_CONFIG, avisa_unica, llegir_config, adreca_dmx
 from .continguts import Durades, llista_audios, llista_efectes, llista_visuals
+from .usb import CopiaUsb
 from .dmx import LectorDMX, obrir_port
 from .efectes import CapaEfectes
 from .imatge import CapaImatge, FosImatge
@@ -159,6 +160,18 @@ def amb_imatge_efecte(a_mostrar, factor, estat_dmx, imatge_efecte):
     return a_mostrar, factor
 
 
+def recarrega_llistes(carpeta, visuals, audios, efectes):
+    """Torna a llegir les tres llistes i les actualitza sense canviar-ne l'objecte.
+
+    Tot el servei (bucle, ordres) comparteix aquests diccionaris.
+    """
+    for llista, nova in ((visuals, llista_visuals(carpeta)),
+                         (audios, llista_audios(carpeta)),
+                         (efectes, llista_efectes(carpeta))):
+        llista.clear()
+        llista.update(nova)
+
+
 def engegar_audio(ruta_socl, sortida, keep_open, nom):
     reproductor = ReproductorAudio(ruta_socl, sortida, keep_open=keep_open, nom=nom)
     try:
@@ -196,6 +209,7 @@ def bucle(principal=None):
         durades=Durades(list(visuals.values()) + list(audios.values()) + list(efectes.values())),
         ruta_config=RUTA_CONFIG,
         rellotge=time.monotonic,
+        usb=CopiaUsb(carpeta),
     )
     ordres = Ordres(servei)
     try:
@@ -290,6 +304,14 @@ def bucle(principal=None):
                 efecte_estable = estat_canals.valor("efecte")
                 if efecte_estable and efecte_estable not in efectes:
                     logging.warning("Efecte %d inexistent: no sona res", efecte_estable)
+
+            if servei.usb.pendent_recarrega:
+                # S'ha acabat una còpia des del llapis: es rellegeixen les llistes
+                # sense reiniciar. El que es veu o sona continua; el número triat
+                # agafa el fitxer nou quan es torna a carregar.
+                servei.usb.pendent_recarrega = False
+                recarrega_llistes(carpeta, visuals, audios, efectes)
+                servei.durades.afegeix(servei.usb.canviades)
 
             if not pantalla.viu():
                 raise RuntimeError("mpv s'ha aturat; surto perquè systemd reiniciï el servei")

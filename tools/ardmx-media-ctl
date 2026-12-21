@@ -15,12 +15,15 @@ pel sòcol /run/ardmx-media-ctl/ordres.sock (cal ser del grup sudo o root).
                                          prova un fitxer (fins a «atura», màxim 30 s)
   ardmx-media-ctl atura                  atura la prova
   ardmx-media-ctl identifica             carta amb l'adreça i tres bips, 10 s
+  ardmx-media-ctl usb                    copia els continguts del llapis USB a la Pi
+                                         (carpetes visual/, audio/ i efectes/ del llapis)
 Afegeix --json per veure la resposta tal com la rep l'app.
 """
 
 import json
 import socket
 import sys
+import time
 
 RUTA_SOCL = "/run/ardmx-media-ctl/ordres.sock"
 
@@ -83,6 +86,59 @@ def mostra(ordre, dades):
         print(f"{clau}: {valor}")
 
 
+def text_mida(mida):
+    if mida is None:
+        return ""
+    if mida >= 1024 * 1024:
+        return f"{mida / (1024 * 1024):.1f} MB"
+    return f"{max(1, round(mida / 1024))} kB"
+
+
+def fila_usb(fila):
+    detall = f"  ({fila['detall']})" if fila.get("detall") else ""
+    nom = f"{fila['carpeta']}/{fila['nom']}"
+    print(f"  {fila['resultat']:<12} {nom:<44} {text_mida(fila.get('mida')):>9}{detall}", flush=True)
+
+
+def copia_usb(json_cru):
+    """Comença la còpia i en mostra el progrés fins que s'acaba."""
+    resposta = envia("usb", [])
+    if not resposta.get("ok"):
+        return resposta
+    if not json_cru:
+        if not resposta["dades"].get("comencada"):
+            print("Ja hi ha una còpia en curs; en mostro el progrés.")
+        print("Copiant des del llapis USB...", flush=True)
+    vistes = 0
+    while True:
+        resposta = envia("usb_estat", [vistes])
+        if not resposta.get("ok"):
+            return resposta
+        dades = resposta["dades"]
+        if not json_cru:
+            for fila in dades["files"]:
+                fila_usb(fila)
+        vistes += len(dades["files"])
+        if not dades["en_curs"]:
+            break
+        time.sleep(0.5)
+    if json_cru:
+        return envia("usb_estat", [0])
+    if dades.get("llapis"):
+        llapis = dades["llapis"]
+        print(f"Llapis: {llapis['dispositiu']} ({llapis['sistema']}"
+              f"{', «' + llapis['etiqueta'] + '»' if llapis['etiqueta'] else ''})")
+    resum = dades.get("resum") or {}
+    ordre = ("nou", "substitueix", "idèntic", "ignorat", "error")
+    text = ", ".join(f"{resum[clau]} {clau}" for clau in ordre if resum.get(clau))
+    print(f"Fet en {dades.get('segons')} s: {text or 'cap fitxer'}.")
+    if dades.get("error"):
+        print(f"Error: {dades['error']}", file=sys.stderr)
+        return {"ok": False, "mostrat": True}
+    print("El servei ja fa servir la llista nova. Ja pots treure el llapis.")
+    return {"ok": True, "mostrat": True}
+
+
 def main(argv):
     json_cru = "--json" in argv
     argv = [a for a in argv if a != "--json"]
@@ -93,7 +149,12 @@ def main(argv):
     if nom in SINONIMS:
         nom, args = SINONIMS[nom][0], SINONIMS[nom][1] + args
     try:
-        resposta = envia(nom, args)
+        if nom == "usb":
+            resposta = copia_usb(json_cru)
+            if resposta.get("mostrat"):
+                return 0 if resposta["ok"] else 1
+        else:
+            resposta = envia(nom, args)
     except FileNotFoundError:
         print("No trobo el servei (és en marxa ardmx-media?)", file=sys.stderr)
         return 2
