@@ -146,7 +146,7 @@ Proves reals al llapis: les fa l'usuari. Per indicació seva, no s'executa cap p
 - Comprovat a la Pi: 8 reinicis seguits i 3 més després d'un `apt-get update`, sense cap fallada. Totes 11 arrencades a la primera, i en el pitjor cas el sòcol ha trigat 4,6 s. 3 proves noves a `tests/test_reproductor.py` (`ProvesSocolLent`, només a la Pi perquè necessiten un sòcol Unix).
 - Si es volgués més marge de memòria: `--load-scripts=no` als quatre `mpv` (no fem servir cap script Lua). No s'ha fet.
 
-## Arrencada: negre fins al DMX i carta als 5 s sense DMX (22/12/2026, pendent de la prova sense DMX)
+## Arrencada: negre fins al DMX i carta als 5 s sense DMX (22/12/2026, comprovat)
 
 - Símptoma (prova de l'usuari): en reiniciar el servei amb DMX connectat, la carta sortia un moment als ~7 s i la imatge tornava als ~10 s.
 - Causa: l'`mpv` de la pantalla arrencava amb `carta.png` com a fitxer inicial i la mostrava tan bon punt tenia la sortida de vídeo. A més, abans de la primera trama el programa demanava la carta sense esperar els 5 s. I el DMX no es començava a llegir fins que s'havien engegat, un per un, els tres `mpv` de so.
@@ -161,7 +161,7 @@ Proves reals al llapis: les fa l'usuari. Per indicació seva, no s'executa cap p
   - 8 reinicis del servei: cap carta. Primera trama entre 7,4 i 10,2 s després del reinici (abans, la imatge als ~10 s).
   - Un reinici de la Pi: primera trama als 33 s d'engegar, sense carta. En aquest reinici, l'`mpv` ha trigat 5,7 s a crear el sòcol: amb el límit antic de 5 s també hauria fallat.
 - Per què no és més ràpid: el temps que queda és de l'`mpv` de la pantalla, en crear el dispositiu gràfic. Mesa hi carrega `libLLVM` (117 MB), `libgallium` (49 MB) i `libz3` (26 MB): 3,5 s dins del servei i 0,7 s a mà, perquè amb la memòria justa se n'han de tornar a llegir moltes pàgines de la targeta. Es pot millorar amb més memòria lliure (pas 4: zram).
-- Pendent: provar-ho sense DMX (reinicis del servei i de la Pi): negre i carta als 5 s.
+- Comprovat sense DMX: 6 reinicis del servei i un de la Pi. La carta surt sempre 5,0 s després de «Lector DMX a punt» (5,00–5,03 s), sense errors ni reinicis per fallada. En un dels reinicis l'usuari va tornar a connectar el DMX: la carta va passar al vídeo 1, com toca.
 
 ## Pas 9a: partició de dades a `/data` (21/12/2026, validat)
 
@@ -459,7 +459,7 @@ Hipòtesi:
 ## GitHub
 
 - `proves`: branca de treball, amb els passos 1 a 8, 9a i 9b validats.
-- `main`: passos 1 a 8, 9a i 9b (portada des de `proves` el 22/12/2026).
+- `main`: passos 1 a 8, 9a i 9b, i els arranjaments de l'arrencada i dels reinicis (portada des de `proves` el 22/12/2026).
 - Etiquetes dels estats validats: `pas2-validat` a `pas8-validat`, `pas9a-validat` i `pas9b-validat`.
 - Els vídeos i les fotos de l'espectacle no van al repositori (`.gitignore`); els originals són a la carpeta del projecte del PC.
 
@@ -471,7 +471,7 @@ Hipòtesi:
 4. Fet: pas 9b, llapis USB dins `ardmx-media/` (càrrega i còpia de seguretat), validat el 22/12.
 5. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 6. Fet (22/12): el primer `mpv` ja no falla en reiniciar el servei (vegeu «Reinicis del servei»), pendent de validar.
-7. Arrencada sense carta amb DMX (vegeu «Arrencada: negre fins al DMX»): provat amb DMX; falta la prova sense DMX.
+7. Fet (22/12): arrencada negre fins al DMX i carta als 5 s sense DMX, comprovada amb DMX i sense (vegeu «Arrencada: negre fins al DMX»).
 
 ## Rollback
 
