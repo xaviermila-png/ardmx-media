@@ -98,7 +98,7 @@ Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
 
 Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-config/README.md`. Les còpies `*.ardmx-backup-before-*` només existeixen a la targeta vella.
 
-## Pas 9a: partició de dades a `/data` (21/12/2026, desplegat, pendent de validar)
+## Pas 9a: partició de dades a `/data` (21/12/2026, validat)
 
 Fet amb el vistiplau de l'usuari, després de la prova del convertidor i de la imatge verificada de la targeta.
 
@@ -129,6 +129,9 @@ PARTUUID=315f8664-03  /data  ext4  defaults,noatime,nofail,x-systemd.device-time
 - `ardmx-media.service` té `Wants=` i `After=` dels tres muntatges. En arrencar: muntatges als 14,4 s, servei als 20,8 s.
 - Comprovat: després d'un reinici, els tres muntatges, el servei i el DMX bé; `ardmx-media-ctl continguts` llista els fitxers de `/data`; `ardmx-media-ctl adreca 1` desa `config.ini` a `/data`.
 - `fstab` nou a `pi-config/pas9/fstab.after-pas9`.
+
+**Validat per l'usuari (21/12/2026):** els dos vídeos i la foto, la música i els efectes funcionen com abans. Canvi d'adreça a 13 amb `ardmx-media-ctl`, tall de corrent del convertidor: en tornar, l'adreça continua sent 13 (desada a `/data`), i després torna a 1. Els tres muntatges, bé després del tall.
+- Un efecte en mode «un cop» agafa el volum del canal 11 en el moment de disparar-se: si el canal 10 arriba abans que el volum, un efecte curt (el doble bip, 0,6 s) sona a volum 0. No és cap error.
 
 **Com desfer-ho:** restaurar la imatge verificada `C:\ARDMX\imatges_sd\ardmx-sd-2026-12-21.img` (torna la targeta a l'estat d'abans del pas 9). Sense imatge: copiar els continguts de `/data` a `/srv/ardmx-media` i `config.ini` a `/etc/ardmx-media`, i treure les tres línies de `fstab` (o restaurar `/etc/fstab.ardmx-backup-before-pas9`); la partició 3 pot quedar sense fer servir.
 
@@ -386,20 +389,20 @@ Hipòtesi:
 
 - Pas 3: validat.
 - Pas 4: validat. Pas 5: validat. Pas 6: validat. Pas 7: validat. Pas 8: validat.
-- Pas 9a (partició de dades a `/data`): desplegat el 21/12/2026, pendent de validar. Falten la protecció de només lectura (al final del projecte) i la prova de 20 talls de corrent.
+- Pas 9a (partició de dades a `/data`): validat el 21/12/2026. Falten la protecció de només lectura (al final del projecte) i la prova de 20 talls de corrent.
 
 ## GitHub
 
-- `proves`: branca de treball, amb els passos 1 a 8 validats.
+- `proves`: branca de treball, amb els passos 1 a 8 i el 9a validats.
 - `main`: passos 1 a 8 (fusionada des de `proves` el 21/12/2026, commit `fe6f151`).
-- Etiquetes dels estats validats: `pas2-validat` a `pas8-validat`.
+- Etiquetes dels estats validats: `pas2-validat` a `pas8-validat`, i `pas9a-validat`.
 - Els vídeos i les fotos de l'espectacle no van al repositori (`.gitignore`); els originals són a la carpeta del projecte del PC.
 
 ## Següent acció
 
 1. Fet (21/12): convertidor de 12 V a 5 V, sense caigudes de voltatge ni soroll.
 2. Fet: imatge de la targeta, verificada amb un segon lector. Fet: el llapis USB per OTG es detecta sense caigudes de tensió.
-3. Fet: pas 9a, partició de dades a `/data`. Pendent: validació de l'usuari. La protecció de només lectura, al final del projecte.
+3. Fet: pas 9a, partició de dades a `/data`, validat. La protecció de només lectura, al final del projecte.
 4. Després del pas 9: copiar continguts des del llapis USB a `/data`.
 5. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 
