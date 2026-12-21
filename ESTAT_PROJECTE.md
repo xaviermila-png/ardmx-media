@@ -13,7 +13,7 @@ Què fa ara el sistema:
   - Canal 2: mode d'imatge (0–63 bucle, 64–127 un cop, 128–191 pausa, 192–255 stop).
   - Canal 3: brillantor (0 negre, 255 original). Canal 4: durada del fos en canviar de visual (0–10 s). Canal 5: volum del vídeo.
   - Canal 6: música (`/srv/ardmx-media/audio/`). Canal 7: mode de so (com el canal 2). Canal 8: volum de la música. Canal 9: durada del fos d'àudio encadenat (0–10 s).
-  - Canal 10: efecte (`/srv/ardmx-media/efectes/`), es dispara en canviar a un valor diferent de 0. Canal 11: volum dels efectes. Canal 12: mode de l'efecte (0–63 un cop, 64–127 bucle).
+  - Canal 10: efecte (`/srv/ardmx-media/efectes/`), es dispara en canviar a un valor diferent de 0. Canal 11: volum dels efectes. Canal 12: mode de l'efecte (0–127 un cop, 128–255 bucle; canvi del 21/12/2026: el control al màxim fa bucle).
   - Un efecte `.mp4` només es veu amb el canal 1 a 0; amb un visual, només sona.
 - So: tot pel DAC PCM5102A (jack), amb mescla dmix (`sortida = i2s` a `config.ini`). `sortida = hdmi` només per a proves.
 - Monitor en directe: `ssh -t xavier@192.168.1.105 ardmx-media-monitor`.

@@ -78,8 +78,11 @@ def mode_reproduccio(valor):
 
 
 def mode_efecte(valor):
-    """Mode de l'efecte: un_cop o bucle (128–255 és reservat i es tracta com un cop)."""
-    return "bucle" if 64 <= valor < 128 else "un_cop"
+    """Mode de l'efecte, en dues meitats: 0–127 un cop · 128–255 bucle.
+
+    Canvi de l'usuari (21/12/2026): pujar el control al màxim ha de fer bucle.
+    """
+    return "bucle" if valor >= 128 else "un_cop"
 
 
 def durada_fos(valor):

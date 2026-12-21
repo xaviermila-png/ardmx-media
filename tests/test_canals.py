@@ -75,8 +75,8 @@ class ProvesDescodificacio(unittest.TestCase):
                          ["bucle", "bucle", "un_cop", "un_cop", "pausa", "pausa", "stop", "stop"])
 
     def test_mode_efecte(self):
-        self.assertEqual([mode_efecte(v) for v in (0, 63, 64, 127, 128, 255)],
-                         ["un_cop", "un_cop", "bucle", "bucle", "un_cop", "un_cop"])
+        self.assertEqual([mode_efecte(v) for v in (0, 63, 64, 127, 128, 191, 192, 255)],
+                         ["un_cop", "un_cop", "un_cop", "un_cop", "bucle", "bucle", "bucle", "bucle"])
 
     def test_durada_fos(self):
         self.assertEqual(durada_fos(0), 0)
@@ -100,7 +100,7 @@ class ProvesDescodificacio(unittest.TestCase):
 
     def test_filtrats_esperen_tres_trames_i_immediats_no(self):
         estat = EstatCanals()
-        vals = [3, 150, 200, 51, 100, 4, 70, 90, 255, 7, 30, 100]
+        vals = [3, 150, 200, 51, 100, 4, 70, 90, 255, 7, 30, 200]
         estat.alimenta(vals)
         self.assertIsNone(estat.visual)
         self.assertIsNone(estat.valor("mode_imatge"))

@@ -7,8 +7,8 @@ Regles (ESPECIFICACIO_v1.md, secció 5, «Comportament dels efectes»):
 - Un efecte es dispara quan el canal passa a un valor diferent de 0, o canvia
   a un altre valor diferent de 0. Si es queda amb el mateix valor, no es
   repeteix: per tornar-lo a disparar ha de passar abans per 0.
-- Un cop (0–63, i 128–255): sona una vegada; si el canal torna a 0, acaba igualment.
-- Bucle (64–127): es repeteix mentre el canal mantingui el valor, i s'atura
+- Un cop (0–127): sona una vegada; si el canal torna a 0, acaba igualment.
+- Bucle (128–255): es repeteix mentre el canal mantingui el valor, i s'atura
   quan passa a 0 o canvia a un altre efecte.
 - Un efecte nou substitueix el que sonava.
 - Un .mp4 és imatge i so: la imatge només es veu amb el Visual a 0 (ho decideix
