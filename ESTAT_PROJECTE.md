@@ -100,10 +100,10 @@ Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-con
 
 ## Pas 9: pla aprovat, pendent d'executar (21/12/2026)
 
-L'usuari ha autoritzat el pas 9 tal com es va proposar, però **no s'ha de començar fins que doni el vistiplau**, quan s'hagin fet abans aquestes dues coses (previstes per al 22/12):
+L'usuari ha autoritzat el pas 9 tal com es va proposar, però **no s'ha de començar fins que doni el vistiplau**, quan s'hagin fet abans aquestes dues coses (fetes el 21/12/2026):
 
 1. **Prova del convertidor de 12 V a 5 V** (alimentació definitiva de l'espectacle, entrada pels pins 2 = +5 V i 6 = GND, res al connector `PWR`). Després, prova de càrrega de 10 minuts (vídeo 1080p, dues músiques i un efecte) amb registre de voltatge (`vcgencmd get_throttled`) i temperatura, i comprovació del soroll de fons.
-   - **Fet el 22/12/2026:** prova de 10 minuts amb el convertidor de 12 V a 5 V (vídeo 1080p, dues músiques i el llamp alhora): 550 mostres, **cap caiguda de voltatge** (`throttled=0x0` sempre), temperatura màxima 65,5 °C, memòria lliure mínima 87 MB, càrrega 5–7. La Pi no s'ha reiniciat (11 min en marxa en acabar). Soroll de fons: **cap**, segons l'usuari, ni amb música ni en silenci. El convertidor de 12 V a 5 V queda com a alimentació de l'espectacle.
+   - **Fet el 21/12/2026:** prova de 10 minuts amb el convertidor de 12 V a 5 V (vídeo 1080p, dues músiques i el llamp alhora): 550 mostres, **cap caiguda de voltatge** (`throttled=0x0` sempre), temperatura màxima 65,5 °C, memòria lliure mínima 87 MB, càrrega 5–7. La Pi no s'ha reiniciat (11 min en marxa en acabar). Soroll de fons: **cap**, segons l'usuari, ni amb música ni en silenci. El convertidor de 12 V a 5 V queda com a alimentació de l'espectacle.
 2. **Imatge sencera de la targeta** feta per l'usuari al PC amb Win32 Disk Imager (procediment a sota).
 
 Pla aprovat:
@@ -113,9 +113,9 @@ Pla aprovat:
 - La **protecció de només lectura (overlay)** s'activarà **al final del projecte**, no ara.
 - Prova final: 20 talls de corrent amb tota la càrrega.
 
-### Imatge feta (22/12/2026)
+### Imatge feta (21/12/2026)
 
-- Fitxer: `C:\ARDMX\imatges_sd\ardmx-sd-2026-12-22.img` (15 489 564 672 bytes, targeta sencera), SHA256 a `ardmx-sd-2026-12-22.img.sha256`: `ec968614436dcc0a27866b3f072f6ce9e46021a47fff0d034afc75300c387630`.
+- Fitxer: `C:\ARDMX\imatges_sd\ardmx-sd-2026-12-21.img` (15 489 564 672 bytes, targeta sencera), SHA256 a `ardmx-sd-2026-12-21.img.sha256`: `ec968614436dcc0a27866b3f072f6ce9e46021a47fff0d034afc75300c387630`.
 - Comprovada: taula de particions amb l'identificador `315f8664` (el de `cmdline.txt`), `bootfs` de 512 MB i `rootfs` ext4 de 14 252 MB amb el superbloc correcte.
 - Win32 Disk Imager 1.0 es tanca en obrir-se en aquest PC (error `0xc00000fd`) i USBImager no mostra el botó de llegir. La imatge s'ha fet amb `C:\ARDMX\imatges_sd\llegir_targeta.ps1` (PowerShell com a administrador, només llegeix `\\.\PhysicalDrive4`, i comprova que sigui un disc USB de menys de 64 GB).
 - **Verificada** amb un altre lector (`Generic- Multi-Card`), sense cap desconnexió: la targeta, llegida de nou sencera, dona el mateix SHA256 que la imatge (`C:\ARDMX\imatges_sd\verificar_targeta.ps1`).
@@ -137,7 +137,7 @@ Fer-la quan la Pi estigui en l'estat bo que es vol guardar (després de la prova
 
 1. Apagar bé la Pi: `ssh xavier@192.168.1.105 "sudo poweroff"`. Esperar que la llum verda quedi apagada del tot (uns 10 s més) i llavors treure l'alimentació. No treure mai la targeta amb la Pi engegada.
 2. Posar la targeta al PC. Windows mostra `bootfs` (p. ex. F:) i una altra unitat que no sap llegir: si proposa formatar-la, **Cancel·lar**.
-3. Win32 Disk Imager (com a administrador): a *Image File*, una ruta **fora del repositori** amb uns 15 GB lliures, p. ex. `C:\ARDMX\imatges_sd\ardmx-sd-2026-12-22.img`. A *Device*, la lletra de `bootfs`. Botó **Read**. Llegeix tota la targeta (14,4 GB), no només la partició: triga uns minuts.
+3. Win32 Disk Imager (com a administrador): a *Image File*, una ruta **fora del repositori** amb uns 15 GB lliures, p. ex. `C:\ARDMX\imatges_sd\ardmx-sd-2026-12-21.img`. A *Device*, la lletra de `bootfs`. Botó **Read**. Llegeix tota la targeta (14,4 GB), no només la partició: triga uns minuts.
 4. Opcional: marcar *Hash* (SHA256) abans de llegir i desar el valor al costat de la imatge.
 5. Expulsar la targeta («Expulsar USB Storage») i tornar-la a la Pi.
 
@@ -361,7 +361,7 @@ Hipòtesi:
 
 ## Següent acció
 
-1. Fet (22/12): convertidor de 12 V a 5 V, sense caigudes de voltatge ni soroll.
+1. Fet (21/12): convertidor de 12 V a 5 V, sense caigudes de voltatge ni soroll.
 2. Fet: imatge de la targeta, verificada amb un segon lector. Fet: el llapis USB per OTG es detecta sense caigudes de tensió.
 3. Amb el vistiplau de l'usuari: pas 9 (partició de dades). La protecció de només lectura, al final del projecte.
 4. Després del pas 9: copiar continguts des del llapis USB a `/data`.
