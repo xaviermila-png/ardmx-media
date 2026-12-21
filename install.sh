@@ -6,9 +6,21 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
-apt-get update
 # ffmpeg: ffprobe mesura la durada dels continguts (llista per a l'app).
-DEBIAN_FRONTEND=noninteractive apt-get install -y python3-serial mpv ffmpeg
+# Només s'executa apt-get si falta algun paquet: amb el servei en marxa, l'apt-get
+# deixa la Zero 2W sense memòria lliure i després l'mpv triga molt a arrencar.
+PAQUETS="python3-serial mpv ffmpeg"
+FALTEN=""
+for PAQUET in $PAQUETS; do
+    [[ $(dpkg-query -W -f='${db:Status-Abbrev}' "$PAQUET" 2>/dev/null) == ii* ]] || FALTEN="$FALTEN $PAQUET"
+done
+if [[ -n "$FALTEN" ]]; then
+    echo "Instal·lo:$FALTEN"
+    apt-get update
+    DEBIAN_FRONTEND=noninteractive apt-get install -y $PAQUETS
+else
+    echo "Paquets ja instal·lats: $PAQUETS"
+fi
 
 install -d -m 0755 /opt/ardmx-media
 install -d -m 0755 /opt/ardmx-media/src

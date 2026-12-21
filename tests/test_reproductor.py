@@ -140,3 +140,54 @@ class ProvesNivellsMpv(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+MPV_FALS = """
+import socket, sys, time
+time.sleep(float(sys.argv[2]))
+servidor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+servidor.bind(sys.argv[1])
+servidor.listen(1)
+connexio, _ = servidor.accept()
+time.sleep(30)
+"""
+
+
+@unittest.skipUnless(hasattr(__import__("socket"), "AF_UNIX") and os.name != "nt", "cal un sòcol Unix")
+class ProvesSocolLent(unittest.TestCase):
+    """L'mpv pot trigar uns segons a crear el sòcol amb poca memòria (22/12/2026)."""
+
+    def engega(self, retard, temps_socol, avis):
+        import tempfile
+        from ardmx_media import reproductor
+        carpeta = tempfile.mkdtemp()
+        ruta = os.path.join(carpeta, "mpv.sock")
+        client = reproductor.ClientMpv(ruta)
+        abans = (reproductor.TEMPS_SOCOL, reproductor.AVIS_SOCOL)
+        reproductor.TEMPS_SOCOL, reproductor.AVIS_SOCOL = temps_socol, avis
+        self.addCleanup(setattr, reproductor, "TEMPS_SOCOL", abans[0])
+        self.addCleanup(setattr, reproductor, "AVIS_SOCOL", abans[1])
+        try:
+            client._engegar_proces([sys.executable, "-c", MPV_FALS, ruta, str(retard)])
+        finally:
+            self.addCleanup(lambda: client.proc and client.proc.kill())
+        return client
+
+    def test_espera_un_mpv_lent_i_ho_anota(self):
+        with self.assertLogs(level="WARNING") as registre:
+            client = self.engega(retard=1.0, temps_socol=5.0, avis=0.5)
+        self.assertTrue(client.viu())
+        self.assertIn("ha trigat", registre.output[0])
+
+    def test_un_mpv_que_no_crea_el_socol_falla(self):
+        with self.assertRaisesRegex(RuntimeError, "no ha creat el sòcol"):
+            self.engega(retard=5.0, temps_socol=0.5, avis=0.2)
+
+    def test_un_mpv_que_surt_es_detecta_de_seguida(self):
+        import time
+        from ardmx_media import reproductor
+        client = reproductor.ClientMpv("/tmp/no-hi-sera.sock")
+        inici = time.monotonic()
+        with self.assertRaisesRegex(RuntimeError, "ha sortit"):
+            client._engegar_proces([sys.executable, "-c", "raise SystemExit(3)"])
+        self.assertLess(time.monotonic() - inici, 3)

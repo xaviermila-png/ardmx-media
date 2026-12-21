@@ -37,6 +37,13 @@ DISPOSITIUS_SO = {
     "hdmi": "alsa/default:CARD=vc4hdmi",
 }
 TEMPS_VO = 15.0  # segons màxims perquè l'mpv mostri la carta (a l'arrencada triga més)
+# Segons màxims perquè un mpv viu creï el sòcol IPC. Abans eren 5 s i no n'hi havia
+# prou: amb poca memòria lliure (els quatre mpv ocupen la major part dels 416 MB de
+# la Zero 2W) i la memòria cau buida (per exemple, després de l'apt-get d'un
+# desplegament), l'mpv triga fins a 4-7 s a carregar les seves 227 biblioteques.
+# Mesurat el 22/12/2026. Si l'mpv surt, es detecta de seguida igualment.
+TEMPS_SOCOL = 20.0
+AVIS_SOCOL = 3.0  # a partir d'aquí s'anota al registre que ha anat lent
 
 
 def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL, mode_drm=MODE_DRM,
@@ -106,7 +113,8 @@ class ClientMpv:
 
         self.proc = subprocess.Popen(arguments)
 
-        for _ in range(100):
+        inici = time.monotonic()
+        while time.monotonic() - inici < TEMPS_SOCOL:
             if os.path.exists(self.ruta_socl):
                 break
             if self.proc.poll() is not None:
@@ -115,7 +123,11 @@ class ClientMpv:
 
         if not os.path.exists(self.ruta_socl):
             self.proc.terminate()
-            raise RuntimeError("mpv no ha creat el sòcol IPC")
+            raise RuntimeError(f"mpv no ha creat el sòcol IPC en {TEMPS_SOCOL:.0f} s")
+        trigat = time.monotonic() - inici
+        if trigat >= AVIS_SOCOL:
+            logging.warning("L'mpv (%s) ha trigat %.1f s a crear el sòcol IPC",
+                            os.path.basename(self.ruta_socl), trigat)
 
         self.connexio = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
