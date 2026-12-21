@@ -92,6 +92,7 @@ class ProvesCapaImatge(unittest.TestCase):
         self.assertEqual(self.aplica(fitxer(A), "un_cop"), [("carregar", A, False, False)])
 
     def test_stop_es_negre(self):
+        self.aplica(fitxer(A), "bucle")
         self.assertEqual(self.aplica(fitxer(A), "stop"), ["negra"])
         self.assertEqual(self.capa.mostrant, NEGRE)
 
@@ -100,9 +101,10 @@ class ProvesCapaImatge(unittest.TestCase):
         self.assertEqual(self.aplica(fitxer(A), "bucle"), [])
 
     def test_carta_i_negre(self):
-        self.assertEqual(self.aplica(CARTA, "bucle"), [])  # l'mpv ja arrenca amb la carta
-        self.assertEqual(self.aplica(NEGRE, "bucle"), ["negra"])
+        # L'mpv arrenca amb la imatge negra; la carta només surt sense DMX (22/12/2026).
+        self.assertEqual(self.aplica(NEGRE, "bucle"), [])
         self.assertEqual(self.aplica(CARTA, "bucle"), ["carta"])
+        self.assertEqual(self.aplica(NEGRE, "bucle"), ["negra"])
 
     # --- Pausa ------------------------------------------------------------
 
@@ -210,6 +212,7 @@ class ProvesCapaImatge(unittest.TestCase):
             capa = CapaImatge(PantallaSimulada())
             capa.actualitza(fitxer(FOTO), mode)
             self.assertEqual(capa.mostrant, fitxer(FOTO), mode)
+        self.aplica(fitxer(FOTO), "bucle")
         self.assertEqual(self.aplica(fitxer(FOTO), "stop"), ["negra"])
 
     def test_foto_de_un_cop_a_bucle_no_es_recarrega(self):
@@ -248,7 +251,7 @@ class ProvesCapaImatge(unittest.TestCase):
         capa = CapaImatge(pantalla)
         with self.assertRaises(ConnectionError):
             capa.actualitza(fitxer(A), "bucle")
-        self.assertEqual(capa.mostrant, CARTA)
+        self.assertEqual(capa.mostrant, NEGRE)
         capa.actualitza(fitxer(A), "bucle")
         self.assertEqual(capa.mostrant, fitxer(A))
 

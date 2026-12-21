@@ -34,8 +34,8 @@ class CapaImatge:
     def __init__(self, pantalla):
         self.pantalla = pantalla
         # Què es veu: ("carta", None), ("negre", None) o ("fitxer", ruta).
-        # L'mpv arrenca mostrant la carta.
-        self.mostrant = ("carta", None)
+        # L'mpv arrenca mostrant la imatge negra (la carta només surt sense DMX).
+        self.mostrant = ("negre", None)
         self.mode = None
         # Visual seleccionat mentre el mode és stop: si després passa a pausa,
         # continua negre (no hi ha cap imatge per congelar).

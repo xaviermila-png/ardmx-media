@@ -46,9 +46,13 @@ TEMPS_SOCOL = 20.0
 AVIS_SOCOL = 3.0  # a partir d'aquí s'anota al registre que ha anat lent
 
 
-def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL, mode_drm=MODE_DRM,
+def arguments_mpv(fitxer_inicial=RUTA_CARTA, ruta_socl=RUTA_SOCL, mode_drm=MODE_DRM,
                   sortida_so="i2s"):
-    """Construeix les opcions del reproductor DRM permanent."""
+    """Construeix les opcions del reproductor DRM permanent.
+
+    El servei arrenca l'mpv amb la imatge negra: la carta només surt si no
+    arriba DMX (22/12/2026).
+    """
     mode = [f"--drm-mode={mode_drm}"] if mode_drm else []
     return [
         "mpv",
@@ -77,7 +81,7 @@ def arguments_mpv(ruta_carta=RUTA_CARTA, ruta_socl=RUTA_SOCL, mode_drm=MODE_DRM,
         # (mesurat el 18/12/2026: 1080p30 sense pèrdues amb --hwdec=no, ~165 % CPU).
         "--hwdec=no",
         f"--input-ipc-server={ruta_socl}",
-        ruta_carta,
+        fitxer_inicial,
     ]
 
 
@@ -108,12 +112,19 @@ class ClientMpv:
         self._peticio = 0
 
     def _engegar_proces(self, arguments):
+        self._llancar_proces(arguments)
+        self._connectar()
+
+    def _llancar_proces(self, arguments):
+        """Engega el procés sense esperar-lo: així es poden engegar tots alhora."""
         if os.path.exists(self.ruta_socl):
             os.unlink(self.ruta_socl)
-
         self.proc = subprocess.Popen(arguments)
+        self._inici_proces = time.monotonic()
 
-        inici = time.monotonic()
+    def _connectar(self):
+        """Espera que l'mpv llançat creï el sòcol IPC i s'hi connecta."""
+        inici = self._inici_proces
         while time.monotonic() - inici < TEMPS_SOCOL:
             if os.path.exists(self.ruta_socl):
                 break
@@ -242,11 +253,18 @@ class Pantalla(ClientMpv):
             fitxer.write("P3\n16 16\n255\n")
             fitxer.write(("0 0 0 " * 256).strip() + "\n")
 
-    def iniciar(self):
+    def llancar(self):
+        """Engega l'mpv (amb la imatge negra) sense esperar-lo; `iniciar()` l'acaba."""
         self.generar_negra()
         if not os.path.isfile(self.ruta_carta):
             raise FileNotFoundError(f"No existeix la carta d'ajust: {self.ruta_carta}")
-        self._engegar(MODE_DRM)
+        self._llancar_proces(arguments_mpv(self.ruta_negra, self.ruta_socl, MODE_DRM,
+                                           self.sortida_so))
+
+    def iniciar(self):
+        if self.proc is None:
+            self.llancar()
+        self._connectar()
         if self._sortida_preparada():
             return
         # La pantalla no ofereix 1920x1080: es torna a engegar amb el mode que
@@ -275,7 +293,7 @@ class Pantalla(ClientMpv):
         return False
 
     def _engegar(self, mode_drm):
-        self._engegar_proces(arguments_mpv(self.ruta_carta, self.ruta_socl, mode_drm,
+        self._engegar_proces(arguments_mpv(self.ruta_negra, self.ruta_socl, mode_drm,
                                            self.sortida_so))
 
     def mostrar_negra(self):
@@ -384,8 +402,14 @@ class ReproductorAudio(ClientMpv):
         self.keep_open = keep_open
         self.nom = nom
 
+    def llancar(self):
+        """Engega l'mpv sense esperar-lo; `iniciar()` l'acaba."""
+        self._llancar_proces(arguments_audio(self.ruta_socl, self.sortida_so, self.keep_open))
+
     def iniciar(self):
-        self._engegar_proces(arguments_audio(self.ruta_socl, self.sortida_so, self.keep_open))
+        if self.proc is None:
+            self.llancar()
+        self._connectar()
 
     def silenci(self):
         """Atura el fitxer actual (l'mpv queda inactiu, sense so)."""

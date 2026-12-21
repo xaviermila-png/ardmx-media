@@ -42,6 +42,20 @@ class ProvesLecturaSegura(unittest.TestCase):
     def test_carta_a_larrencada(self):
         self.assertEqual(estat_sense_dmx(None, 100, 5, False), "carta")
 
+    def test_arrencada_negre_fins_a_5_s_des_que_el_lector_es_a_punt(self):
+        # Lector a punt als 100 s: negre fins als 105 s, i llavors la carta.
+        self.assertEqual(estat_sense_dmx(None, 100.0, 5, False, 100.0), "negre")
+        self.assertEqual(estat_sense_dmx(None, 104.9, 5, False, 100.0), "negre")
+        self.assertEqual(estat_sense_dmx(None, 105.0, 5, False, 100.0), "carta")
+        # Amb carta_sense_dmx = 0, a l'arrencada s'esperen igualment 5 s.
+        self.assertEqual(estat_sense_dmx(None, 103.0, 0, False, 100.0), "negre")
+        self.assertEqual(estat_sense_dmx(None, 105.0, 0, False, 100.0), "carta")
+
+    def test_arrencada_amb_dmx_no_surt_la_carta(self):
+        # Arriba DMX als 101 s: no hi ha carta, encara que el temps passi.
+        self.assertEqual(estat_sense_dmx(101.0, 102.0, 5, True, 100.0), "negre")
+        self.assertEqual(estat_sense_dmx(109.0, 110.0, 5, True, 100.0), "negre")
+
     def test_carta_despres_del_timeout(self):
         self.assertEqual(estat_sense_dmx(100, 105, 5, True), "carta")
 

@@ -107,14 +107,24 @@ def lectura_segura(port_serie, obrir=obrir_port):
         return obrir(), b""
 
 
-def estat_sense_dmx(ultima_trama, ara, carta_sense_dmx, ha_rebut_dmx):
+ESPERA_ARRENCADA = 5.0  # segons sense DMX a l'arrencada abans de la carta, si carta_sense_dmx és 0
+
+
+def estat_sense_dmx(ultima_trama, ara, carta_sense_dmx, ha_rebut_dmx, lector_a_punt=None):
     """Retorna què ha de mostrar la pantalla segons l'arribada de DMX.
 
-    La carta només surt sense DMX: a l'arrencada fins a la primera trama i
-    després de `carta_sense_dmx` segons sense trames. Amb DMX sempre és negre
-    (el contingut el decideix `pantalla_desitjada`).
+    La carta només surt sense DMX. A l'arrencada (decisió de l'usuari,
+    22/12/2026), la pantalla és negra fins que arriba la primera trama o fins
+    que passen `carta_sense_dmx` segons (5 si és 0) des de `lector_a_punt`,
+    l'instant en què el lector DMX comença a llegir de debò; llavors, la carta.
+    Amb DMX, la carta surt després de `carta_sense_dmx` segons sense trames
+    (mai, si és 0). Amb DMX sempre és negre (el contingut el decideix
+    `pantalla_desitjada`).
     """
     if not ha_rebut_dmx:
+        espera = carta_sense_dmx or ESPERA_ARRENCADA
+        if lector_a_punt is not None and ara - lector_a_punt < espera:
+            return "negre"
         return "carta"
     if carta_sense_dmx == 0:
         return "negre"
@@ -194,7 +204,19 @@ def bucle(principal=None):
     efectes = llista_efectes(carpeta)
 
     sortida = config.get("so", "sortida")
+    # Els quatre mpv s'engeguen alhora i després s'esperen: carreguen les mateixes
+    # biblioteques i així el DMX es comença a llegir abans (22/12/2026).
     pantalla = Pantalla(sortida_so=sortida)
+    pantalla.llancar()
+    reproductors_so = [ReproductorAudio(ruta, sortida, keep_open=keep_open, nom=nom)
+                       for ruta, keep_open, nom in ((RUTA_SOCL_SO_A, True, "so A"),
+                                                    (RUTA_SOCL_SO_B, True, "so B"),
+                                                    (RUTA_SOCL_EFECTES, False, "efectes"))]
+    for reproductor in reproductors_so:
+        try:
+            reproductor.llancar()
+        except Exception as error:
+            logging.error("No s'ha pogut engegar l'mpv de %s: %s", reproductor.nom, error)
     pantalla.iniciar()
     try:
         generar_bips()
@@ -221,9 +243,13 @@ def bucle(principal=None):
     capa_prova_anterior = None
     identificacio_en_curs = False
 
-    so_a = engegar_audio(RUTA_SOCL_SO_A, sortida, True, "so A")
-    so_b = engegar_audio(RUTA_SOCL_SO_B, sortida, True, "so B")
-    rep_efectes = engegar_audio(RUTA_SOCL_EFECTES, sortida, False, "efectes")
+    for reproductor in reproductors_so:
+        try:
+            reproductor.iniciar()
+        except Exception as error:
+            logging.error("No s'ha pogut engegar l'mpv de %s: %s; continuo sense",
+                          reproductor.nom, error)
+    so_a, so_b, rep_efectes = reproductors_so
     capa_so = CapaSo(so_a, so_b)
     capa_efectes = CapaEfectes(rep_efectes)
     ult_reengegada = 0.0
@@ -249,6 +275,9 @@ def bucle(principal=None):
     audio_estable = None
     efecte_estable = None
 
+    # Des d'ara el lector DMX llegeix de debò: compta per a la carta d'arrencada.
+    lector_a_punt = time.monotonic()
+    logging.info("Lector DMX a punt")
     try:
         while True:
             if servidor is not None:
@@ -283,6 +312,9 @@ def bucle(principal=None):
             if dades:
                 for trama in lector.alimenta(dades):
                     ultima_trama = time.monotonic()
+                    if not ha_rebut_dmx:
+                        logging.info("Primera trama DMX, %.2f s després que el lector és a punt",
+                                     ultima_trama - lector_a_punt)
                     ha_rebut_dmx = True
                     vals = canals(trama, base)
                     if vals != anterior:
@@ -360,7 +392,8 @@ def bucle(principal=None):
             capa_prova_anterior = prova["capa"] if prova else None
 
             carta_sense_dmx = config.getint("pantalla", "carta_sense_dmx")
-            estat_dmx = estat_sense_dmx(ultima_trama, ara, carta_sense_dmx, ha_rebut_dmx)
+            estat_dmx = estat_sense_dmx(ultima_trama, ara, carta_sense_dmx, ha_rebut_dmx,
+                                        lector_a_punt)
             (objectiu, mode_imatge, durada), entrada_so, prova_visual = entrades_control(
                 control,
                 (pantalla_desitjada(estat_dmx, visual_estable, visuals),
