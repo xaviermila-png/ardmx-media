@@ -103,6 +103,7 @@ Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-con
 L'usuari ha autoritzat el pas 9 tal com es va proposar, però **no s'ha de començar fins que doni el vistiplau**, quan s'hagin fet abans aquestes dues coses (previstes per al 22/12):
 
 1. **Prova del convertidor de 12 V a 5 V** (alimentació definitiva de l'espectacle, entrada pels pins 2 = +5 V i 6 = GND, res al connector `PWR`). Després, prova de càrrega de 10 minuts (vídeo 1080p, dues músiques i un efecte) amb registre de voltatge (`vcgencmd get_throttled`) i temperatura, i comprovació del soroll de fons.
+   - **Fet el 22/12/2026:** prova de 10 minuts amb el convertidor de 12 V a 5 V (vídeo 1080p, dues músiques i el llamp alhora): 550 mostres, **cap caiguda de voltatge** (`throttled=0x0` sempre), temperatura màxima 65,5 °C, memòria lliure mínima 87 MB, càrrega 5–7. La Pi no s'ha reiniciat (11 min en marxa en acabar). Soroll de fons: pendent de la resposta de l'usuari.
 2. **Imatge sencera de la targeta** feta per l'usuari al PC amb Win32 Disk Imager (procediment a sota).
 
 Pla aprovat:
