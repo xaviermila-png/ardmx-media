@@ -17,9 +17,11 @@ Proves i DMX conviuen (decisions de l'usuari, 21/12/2026):
 - Durant la prova, la brillantor i el volum són sencers.
 - «Identifica't»: 10 s de carta d'ajust amb l'adreça DMX ben gran, tot el so
   en silenci excepte tres bips curts al principi. Després torna el DMX.
-- «usb» diu què caldria fer perquè la Pi quedi igual que el llapis USB
-  (mirall per carpeta), sense tocar res; «usb copia» ho fa, en segon pla
-  (vegeu usb.py). «usb_estat» en dona el progrés i el resultat de cada fitxer.
+- «usb» diu què caldria fer perquè la Pi quedi igual que la carpeta
+  ardmx-media/ del llapis USB (mirall per carpeta), sense tocar res; «usb
+  copia» ho fa. «usb desa» i «usb desa copia», el mateix a la inversa (còpia
+  de seguretat de la Pi al llapis). Tot en segon pla (vegeu usb.py).
+  «usb_estat» en dona el progrés i el resultat de cada fitxer.
   A la v2, l'app farà servir aquests dos passos com a pantalla de confirmació.
 """
 
@@ -195,19 +197,25 @@ class Ordres:
         return f"{prova['capa']} {prova['numero']} ({os.path.basename(prova['ruta'])})"
 
     # --- Llapis USB ---------------------------------------------------------
-    def usb(self, accio=None):
-        """Sense argument, el pla (què es farà); amb «copia», la còpia en mirall.
+    def usb(self, *args):
+        """Feina amb el llapis, en mirall. Sense «copia», només el pla (què es farà).
 
-        Si ja n'hi ha una en curs, no en comença cap altra.
+        `usb [copia]`: càrrega, del llapis a la Pi. `usb desa [copia]`: còpia
+        de seguretat, de la Pi al llapis. Si ja n'hi ha una en curs, no en
+        comença cap altra.
         """
-        if accio not in (None, "copia"):
-            raise ErrorOrdre("ús: usb [copia]")
-        copia = accio == "copia"
-        comencada = self.servei.usb.comenca(copia=copia)
+        args = list(args)
+        desa = bool(args) and args[0] == "desa"
+        if desa:
+            args.pop(0)
+        if args not in ([], ["copia"]):
+            raise ErrorOrdre("ús: usb [copia] | usb desa [copia]")
+        copia = args == ["copia"]
+        comencada = self.servei.usb.comenca(copia=copia, desa=desa)
         if comencada:
-            logging.info("Ordre: %s des del llapis USB", "còpia" if copia else "pla")
+            logging.info("Ordre: %s", self.servei.usb.feina)
         return {"comencada": comencada, "en_curs": True,
-                "copia": copia if comencada else self.servei.usb.copia}
+                "copia": self.servei.usb.copia, "desa": self.servei.usb.desa}
 
     def usb_estat(self, des_de=0):
         """Progrés de la còpia: les files a partir de la número `des_de`."""

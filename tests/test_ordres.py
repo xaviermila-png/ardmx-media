@@ -140,6 +140,30 @@ class ProvesOrdres(unittest.TestCase):
         self.assertIn("03_llamp.mp4", estat["prova"])
 
 
+class UsbFals:
+    def __init__(self):
+        self.crides = []
+        self.copia = self.desa = False
+        self.feina = "prova"
+
+    def comenca(self, copia=False, desa=False):
+        self.crides.append((copia, desa))
+        self.copia, self.desa = copia, desa
+        return True
+
+
+class ProvesOrdreUsb(unittest.TestCase):
+    def test_arguments(self):
+        usb_fals = UsbFals()
+        ordres = Ordres(SimpleNamespace(usb=usb_fals))
+        for args in ([], ["copia"], ["desa"], ["desa", "copia"]):
+            self.assertTrue(ordres.executa("usb", args)["ok"], args)
+        self.assertEqual(usb_fals.crides, [(False, False), (True, False), (False, True), (True, True)])
+        for args in (["esborra"], ["copia", "desa"], ["desa", "res"]):
+            self.assertFalse(ordres.executa("usb", args)["ok"], args)
+        self.assertEqual(len(usb_fals.crides), 4)
+
+
 class ProvesEntradesControl(unittest.TestCase):
     IMATGE = (("fitxer", "/v/02.mp4"), "un_cop", 4.0)
     SO = (("fitxer", "/a/02.mp3"), "pausa", 2.0, 100)

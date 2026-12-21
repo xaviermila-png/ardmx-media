@@ -15,10 +15,13 @@ pel sòcol /run/ardmx-media-ctl/ordres.sock (cal ser del grup sudo o root).
                                          prova un fitxer (fins a «atura», màxim 30 s)
   ardmx-media-ctl atura                  atura la prova
   ardmx-media-ctl identifica             carta amb l'adreça i tres bips, 10 s
-  ardmx-media-ctl usb                    què caldria fer perquè la Pi quedi igual que el
-                                         llapis USB (carpetes visual/, audio/ i efectes/),
-                                         sense tocar res
+  ardmx-media-ctl usb                    càrrega: què caldria fer perquè la Pi quedi igual
+                                         que la carpeta ardmx-media/ del llapis USB
+                                         (visual/, audio/ i efectes/), sense tocar res
   ardmx-media-ctl usb copia              ho fa: copia i esborra els sobrants (mirall)
+  ardmx-media-ctl usb desa               còpia de seguretat: què caldria fer perquè
+                                         ardmx-media/ del llapis quedi igual que la Pi
+  ardmx-media-ctl usb desa copia         ho fa
 Afegeix --json per veure la resposta tal com la rep l'app.
 """
 
@@ -108,11 +111,16 @@ def copia_usb(args, json_cru):
     if not resposta.get("ok"):
         return resposta
     copia = resposta["dades"].get("copia")
+    desa = resposta["dades"].get("desa")
     if not json_cru:
         if not resposta["dades"].get("comencada"):
             print("Ja hi ha una feina del llapis en curs; en mostro el progrés.")
-        print("Copiant des del llapis USB (mirall)..." if copia else
-              "Què es farà (no es toca res):", flush=True)
+        if copia:
+            print("Desant la Pi al llapis (mirall)..." if desa else
+                  "Copiant del llapis a la Pi (mirall)...", flush=True)
+        else:
+            print(("Còpia de seguretat de la Pi al llapis" if desa else
+                   "Càrrega del llapis a la Pi") + ": què es farà (no es toca res):", flush=True)
     vistes = 0
     while True:
         resposta = envia("usb_estat", [vistes])
@@ -144,14 +152,17 @@ def copia_usb(args, json_cru):
             print(f"Error: {dades['error']}", file=sys.stderr)
             return {"ok": False, "mostrat": True}
         canvis = sum(resum.get(clau, 0) for clau in ("nou", "substitueix", "esborra"))
-        print("Per fer-ho: ardmx-media-ctl usb copia" if canvis else
-              "La Pi ja és igual que el llapis: no cal copiar res.")
+        if canvis:
+            print("Per fer-ho: ardmx-media-ctl usb " + ("desa copia" if desa else "copia"))
+        else:
+            print("El llapis i la Pi ja són iguals: no cal copiar res.")
         return {"ok": True, "mostrat": True}
     print(f"Fet en {dades.get('segons')} s: {text or 'cap fitxer'}.")
     if dades.get("error"):
         print(f"Error: {dades['error']}", file=sys.stderr)
         return {"ok": False, "mostrat": True}
-    print("El servei ja fa servir la llista nova. Ja pots treure el llapis.")
+    print("Ja pots treure el llapis." if desa else
+          "El servei ja fa servir la llista nova. Ja pots treure el llapis.")
     return {"ok": True, "mostrat": True}
 
 

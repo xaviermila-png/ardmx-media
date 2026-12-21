@@ -2,7 +2,7 @@
 
 Aquest document descriu què ha de fer la primera versió del programari de l'ARDMX Media. És la referència per desenvolupar-la. Si alguna cosa no queda clara o hi ha una decisió que no està aquí, **pregunta abans d'implementar-la**.
 
-**Canvis del 18/12/2026:** bloc reservat 451–510 per a cinc mòduls; Base+11 passa a ser el mode de l'efecte; efectes `.mp4` (la imatge només si el Visual és 0); el mode "un cop" es queda a l'última imatge; reducció automàtica de fotos grans. **Canvi del 19/12:** nou ordre dels modes (0–63 bucle · 64–127 un cop · 128–191 pausa · 192–255 stop), perquè amb el mode a 0 el vídeo es vegi; regles de canvi entre modes. **Canvis del 21/12:** el mode de l'efecte (Base+11) va en dues meitats (0–127 un cop · 128–255 bucle), perquè pujar el control al màxim faci bucle; còpia de continguts des d'un llapis USB, en mirall per carpeta i en dos passos (vegeu «Còpia des d'un llapis USB»).
+**Canvis del 18/12/2026:** bloc reservat 451–510 per a cinc mòduls; Base+11 passa a ser el mode de l'efecte; efectes `.mp4` (la imatge només si el Visual és 0); el mode "un cop" es queda a l'última imatge; reducció automàtica de fotos grans. **Canvi del 19/12:** nou ordre dels modes (0–63 bucle · 64–127 un cop · 128–191 pausa · 192–255 stop), perquè amb el mode a 0 el vídeo es vegi; regles de canvi entre modes. **Canvis del 21/12:** el mode de l'efecte (Base+11) va en dues meitats (0–127 un cop · 128–255 bucle), perquè pujar el control al màxim faci bucle; còpia de continguts des d'un llapis USB i còpia de seguretat al llapis, en mirall per carpeta, dins `ardmx-media/` i en dos passos (vegeu «Còpia des d'un llapis USB»).
 
 ## 1. Context
 
@@ -22,7 +22,7 @@ Ja hi ha un prototip que funciona en aquesta mateixa Pi: llegeix el DMX i, segon
 
 ## 2. Abast de la v1
 
-**Inclou:** mode DMX amb tres capes (imatge: vídeos i fotos; so de fons; efectes), brillantor, fosos i volum, sortida de so configurable, arrencada automàtica, resistència als talls de corrent i còpia de continguts des d'un llapis USB amb una ordre.
+**Inclou:** mode DMX amb tres capes (imatge: vídeos i fotos; so de fons; efectes), brillantor, fosos i volum, sortida de so configurable, arrencada automàtica, resistència als talls de corrent, i còpia de continguts des d'un llapis USB i de seguretat al llapis, amb una ordre.
 
 **No inclou** (versions posteriors, no ho implementis): el servidor Bluetooth i la connexió amb l'app, mode autònom, presentacions de fotos, càrrega per Wi-Fi.
 
@@ -69,20 +69,45 @@ La GPU de la Zero 2W no pot carregar imatges de més de 2048 píxels d'amplada: 
 
 ### Còpia des d'un llapis USB
 
-El llapis es connecta al port de dades de la Pi amb un cable OTG. La còpia **només es fa amb una ordre** (ara `ardmx-media-ctl`, a la v2 des de l'app): endollar el llapis no fa res sol.
+El llapis es connecta al port de dades de la Pi amb un cable OTG. Tot es fa **només amb una ordre** (ara `ardmx-media-ctl`, a la v2 des de l'app): endollar el llapis no fa res sol. Sistemes de fitxers: FAT32, exFAT, NTFS o ext4.
 
-- **Al llapis:** carpetes `visual/`, `audio/` i `efectes/` a l'arrel, amb els fitxers numerats com a la Pi. La resta s'ignora. El llapis es munta només de lectura i es desmunta en acabar. Sistemes de fitxers: FAT32, exFAT, NTFS o ext4.
-- **Mirall per carpeta:** cada carpeta que és al llapis queda a la Pi **exactament igual** que al llapis; els fitxers de la Pi que no hi són s'esborren. Una carpeta que no és al llapis, a la Pi no es toca.
-- **Protecció:** si el llapis no té cap de les tres carpetes, no es fa res i es dona un error clar.
+**Al llapis, tot va dins la carpeta `ardmx-media/`** de l'arrel, amb `visual/`, `audio/` i `efectes/` a dins i els fitxers numerats com a la Pi. La resta del llapis, inclòs `ardmx-media/LLEGEIX-ARDMX.txt`, no es toca mai.
+
+```
+LLAPIS/
+└── ardmx-media/
+    ├── LLEGEIX-ARDMX.txt   (no es toca)
+    ├── visual/
+    ├── audio/
+    └── efectes/
+```
+
+#### Càrrega: del llapis a la Pi
+
+- `ardmx-media-ctl usb` mostra què es farà, fitxer per fitxer (nou, substitueix, idèntic, esborra, ignorat), sense tocar res. `ardmx-media-ctl usb copia` ho executa. El llapis es munta només de lectura.
+- Si no hi ha `ardmx-media/`, no es fa res i es diu. Si les carpetes són a l'arrel i no dins `ardmx-media/`, el pla ho avisa («les carpetes són a l'arrel: mou-les dins ardmx-media/») i no es copia.
+- **Mirall per carpeta:** cada carpeta que és a `ardmx-media/` queda a la Pi **exactament igual**; els fitxers de la Pi que no hi són s'esborren. Una carpeta que no és al llapis, a la Pi no es toca.
 - **Comparació** de cada fitxer del llapis amb la Pi:
   - no hi ha cap fitxer amb aquest número → **nou**;
   - mateix número i nom diferent → **substitueix** (el vell s'esborra);
   - mateix nom i mida diferent → **substitueix**;
   - mateix nom i mateixa mida → es compara el contingut (byte a byte): si és diferent, **substitueix**; si és igual, **idèntic** (no es copia).
-- **Ordre:** primer es copia tot el que és nou o ha canviat. Només si totes les còpies han anat bé (i el llapis encara es pot llegir) s'esborren els fitxers sobrants. Si es treu el llapis o hi ha un error, no s'esborra res.
-- **Dos passos:** `ardmx-media-ctl usb` mostra què es farà, fitxer per fitxer (nou, substitueix, idèntic, esborra, ignorat), sense tocar res. `ardmx-media-ctl usb copia` ho executa. A la v2, l'app farà servir aquests dos passos com a pantalla de confirmació.
 - **En acabar**, el servei torna a llegir les llistes sense reiniciar-se. Si s'ha esborrat el fitxer que es veu o sona en aquell moment, es comporta com si el número ja no existís (negre o silenci), i s'anota al registre.
+
+#### Còpia de seguretat: de la Pi al llapis
+
+- `ardmx-media-ctl usb desa` mostra el pla; `ardmx-media-ctl usb desa copia` l'executa.
+- És el mirall a la inversa de les tres carpetes dins `ardmx-media/`, que es creen si no hi són: al llapis hi queda **exactament el que té la Pi**, i s'esborra el que sobra dins d'aquestes tres carpetes. La resta del llapis no es toca.
+- Sense carpetes amb data i sense la configuració: només els continguts.
+- El llapis es munta amb escriptura **només durant la còpia** (el pla el munta només de lectura).
+- Abans de copiar es comprova que hi hagi prou espai al llapis. En un llapis **FAT32**, un fitxer de més de 4 GB no s'hi pot desar: el pla ho avisa i no es copia res (cal un llapis exFAT).
+- FAT32, exFAT i NTFS no distingeixen majúscules: un fitxer que només canvia de majúscules es substitueix pel nom de la Pi.
+
+#### En totes dues direccions
+
+- **Ordre:** primer es copia tot el que és nou o ha canviat. Només si totes les còpies han anat bé (i el llapis encara respon) s'esborren els fitxers sobrants. Si es treu el llapis, hi ha un error o no hi ha espai, no s'esborra res.
 - Cada fitxer s'escriu amb un nom temporal i es canvia pel definitiu quan és sencer i desat: un tall de corrent a mitja còpia deixa el fitxer vell o el nou, mai un de mig copiat.
+- A la v2, l'app farà servir els dos passos (pla i execució) com a pantalla de confirmació.
 
 ## 4. Configuració
 
@@ -215,7 +240,7 @@ Weston ha donat problemes (desconnecta la sortida HDMI i entra en cicles de rein
 
 A la v2, l'app ARDMX es connectarà a l'ARDMX Media per BLE, igual que ara es connecta a l'ARDMX One i a l'ARDMX EVO. La v1 no implementa el Bluetooth, però ha de deixar-ho tot a punt:
 
-- **Una capa d'ordres única.** Tot el que es podrà fer des de l'app passa per un sol mòdul (`ordres.py`) amb funcions clares, que no depenen de qui les crida: llegir l'estat, canviar l'adreça, canviar la sortida de so, llistar els continguts de les tres carpetes, fer una prova d'un visual, d'un àudio o d'un efecte, **identificar el mòdul** (mostrar la carta d'ajust uns 10 segons, encara que hi hagi DMX, per saber quin projector és quin) llegir la versió i copiar continguts des d'un llapis USB en dos passos (què es farà, i fer-ho). El servidor BLE de la v2 només haurà de traduir missatges a aquestes funcions.
+- **Una capa d'ordres única.** Tot el que es podrà fer des de l'app passa per un sol mòdul (`ordres.py`) amb funcions clares, que no depenen de qui les crida: llegir l'estat, canviar l'adreça, canviar la sortida de so, llistar els continguts de les tres carpetes, fer una prova d'un visual, d'un àudio o d'un efecte, **identificar el mòdul** (mostrar la carta d'ajust uns 10 segons, encara que hi hagi DMX, per saber quin projector és quin) llegir la versió, i copiar continguts des d'un llapis USB o desar-los al llapis, en dos passos (què es farà, i fer-ho). El servidor BLE de la v2 només haurà de traduir missatges a aquestes funcions.
 - **Una eina local que ja faci servir aquesta capa.** `ardmx-media-ctl`, per línia d'ordres, per exemple `ardmx-media-ctl adreca 487` o `ardmx-media-ctl visuals`. Es comunica amb el servei en marxa (per exemple, per un sòcol Unix). Així podem provar ara, per SSH, tot el que després farà l'app.
 - **Ordres de l'app i DMX conviuen.** Una prova llançada des de l'app passa per davant del DMX mentre dura, i després es torna a obeir el DMX. Proposa'm com ho resols.
 - **El mateix protocol que la resta de la família.** L'app parla amb els ARDMX amb missatges de text `!Vxx=valor$` (escriure) i `!Vxx=?$` (llegir), i identifica l'aparell amb `V64`, que respon un JSON com `{"tipus":"ARDMX_ONE","firmware":"2.0.0",...}`. L'ARDMX Media respondrà `"tipus":"ARDMX_MEDIA"`. L'aparell mai envia dades sense que l'app les demani: l'app les consulta. Els números de variable concrets els definirem a la v2, però el disseny de la capa d'ordres ha d'encaixar amb aquest protocol.
