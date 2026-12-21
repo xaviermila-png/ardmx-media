@@ -118,6 +118,7 @@ Pla aprovat:
 - Fitxer: `C:\ARDMX\imatges_sd\ardmx-sd-2026-12-22.img` (15 489 564 672 bytes, targeta sencera), SHA256 a `ardmx-sd-2026-12-22.img.sha256`: `ec968614436dcc0a27866b3f072f6ce9e46021a47fff0d034afc75300c387630`.
 - Comprovada: taula de particions amb l'identificador `315f8664` (el de `cmdline.txt`), `bootfs` de 512 MB i `rootfs` ext4 de 14 252 MB amb el superbloc correcte.
 - Win32 Disk Imager 1.0 es tanca en obrir-se en aquest PC (error `0xc00000fd`) i USBImager no mostra el botó de llegir. La imatge s'ha fet amb `C:\ARDMX\imatges_sd\llegir_targeta.ps1` (PowerShell com a administrador, només llegeix `\\.\PhysicalDrive4`, i comprova que sigui un disc USB de menys de 64 GB).
+- **Verificada** amb un altre lector (`Generic- Multi-Card`), sense cap desconnexió: la targeta, llegida de nou sencera, dona el mateix SHA256 que la imatge (`C:\ARDMX\imatges_sd\verificar_targeta.ps1`).
 - El lector de targetes es desconnecta uns instants de tant en tant (7 vegades en 14 min, també en un port del darrere): l'script torna a obrir la targeta i continua des del mateix punt. Per restaurar, millor amb un altre lector.
 
 ### Imatge de la targeta amb Win32 Disk Imager
