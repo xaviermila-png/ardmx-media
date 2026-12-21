@@ -146,6 +146,18 @@ Proves reals al llapis: les fa l'usuari. Per indicació seva, no s'executa cap p
 - Comprovat a la Pi: 8 reinicis seguits i 3 més després d'un `apt-get update`, sense cap fallada. Totes 11 arrencades a la primera, i en el pitjor cas el sòcol ha trigat 4,6 s. 3 proves noves a `tests/test_reproductor.py` (`ProvesSocolLent`, només a la Pi perquè necessiten un sòcol Unix).
 - Si es volgués més marge de memòria: `--load-scripts=no` als quatre `mpv` (no fem servir cap script Lua). No s'ha fet.
 
+## Pas 3 (v1 final): adreça 451 (22/12/2026, desplegat, pendent de validar)
+
+- Adreça per defecte 451 a `config.py` (valor per defecte i de reserva), a la `config.ini` de fàbrica d'`install.sh`, a `pi-config/config.ini` i a l'especificació.
+- La Pi ja és a 451 (`ardmx-media-ctl adreca 451`): el monitor mostra els canals 451–462.
+- Falta: l'ARDMX ha d'enviar els canals 451–462 i comprovar que el mòdul els obeeix.
+
+## Memòria i intercanvi (22/12/2026, mesura)
+
+- L'intercanvi **no és a la targeta**: és `zram0` (415 MB a la RAM, zstd). En repòs: 81 MB d'intercanvi comprimits en 19 MB de RAM (~4:1).
+- `rpi-swap` hi afegeix un fitxer de reserva a la targeta (`/var/swap`, 415 MB, per `/dev/loop0`) on `rpi-zram-writeback.timer` escriu les pàgines inactives. Encara no hi ha escrit res, però amb la protecció de només lectura no hi pot ser.
+- Pla per al pas 4: `/etc/rpi/swap.conf` amb `[Main] Mechanism=zram` (només zram, sense fitxer ni temporitzador) i esborrar `/var/swap`, amb còpia de seguretat i permís abans.
+
 ## Arrencada: negre fins al DMX i carta als 5 s sense DMX (22/12/2026, comprovat)
 
 - Símptoma (prova de l'usuari): en reiniciar el servei amb DMX connectat, la carta sortia un moment als ~7 s i la imatge tornava als ~10 s.
