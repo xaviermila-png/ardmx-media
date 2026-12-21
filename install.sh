@@ -58,7 +58,7 @@ install -D -m 0644 alsa/60-ardmx-media.conf /etc/alsa/conf.d/60-ardmx-media.conf
 if [[ ! -e /etc/ardmx-media/config.ini ]]; then
     cat > /etc/ardmx-media/config.ini <<'EOF'
 [dmx]
-adreca = 1
+adreca = 451
 
 [so]
 sortida = i2s

@@ -8,7 +8,7 @@ import tempfile
 RUTA_CONFIG = "/etc/ardmx-media/config.ini"
 
 VALORS_PER_DEFECTE = {
-    "dmx": {"adreca": "1"},
+    "dmx": {"adreca": "451"},
     "so": {"sortida": "i2s"},
     "general": {"carpeta": "/srv/ardmx-media"},
     "pantalla": {"carta_sense_dmx": "5"},
@@ -42,7 +42,7 @@ def llegir_config(ruta=RUTA_CONFIG):
         with open(ruta, "r", encoding="utf-8") as fitxer:
             llegit.read_file(fitxer)
 
-        adreca = llegit.getint("dmx", "adreca", fallback=1)
+        adreca = llegit.getint("dmx", "adreca", fallback=451)
         sortida = llegit.get("so", "sortida", fallback="i2s").strip().lower()
         carpeta = llegit.get("general", "carpeta", fallback="/srv/ardmx-media").strip()
         carta_sense_dmx = llegit.getint("pantalla", "carta_sense_dmx", fallback=5)

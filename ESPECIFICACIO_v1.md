@@ -115,7 +115,7 @@ Un fitxer de text `/etc/ardmx-media/config.ini`, amb valors per defecte si falta
 
 ```ini
 [dmx]
-adreca = 1            ; adreça base, 1..501
+adreca = 451          ; adreça base, 1..501
 
 [so]
 sortida = i2s         ; i2s (DAC PCM5102A, per defecte) o hdmi (proves)
