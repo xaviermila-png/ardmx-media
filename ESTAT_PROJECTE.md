@@ -132,7 +132,19 @@ Proves reals al llapis: les fa l'usuari. Per indicació seva, no s'executa cap p
 
 **Validat per l'usuari el 22/12/2026** (etiqueta `pas9b-validat`): còpia de seguretat (`usb desa`), càrrega en mirall des d'`ardmx-media/` i el bucle de l'efecte amb el canal 12 a 255, tot correcte.
 
-Problema vist (ja existia, no ve d'aquest canvi): cada cop que el servei es **reinicia** (per exemple, en desplegar), el primer `mpv` no crea el sòcol IPC (`mpv no ha creat el sòcol IPC`) i systemd el torna a arrencar: uns 9 s de pantalla sense control. En arrencar la Pi no passa. Pendent de mirar.
+## Reinicis del servei: «mpv no ha creat el sòcol IPC» (22/12/2026, arreglat, pendent de validar)
+
+- Símptoma: cada cop que es reiniciava el servei (sobretot en desplegar), el primer `mpv` de la pantalla no creava el sòcol IPC i systemd tornava a arrencar el servei: uns 9 s sense control. En arrencar la Pi no passava.
+- Causa: el programa esperava el sòcol com a molt 5 s. L'`mpv` el crea als 0,04 s del seu propi rellotge, però abans ha de carregar 227 biblioteques. La Zero 2W té 416 MB i els quatre `mpv` n'ocupen la major part, amb 80-110 MB a l'intercanvi. Amb la memòria cau buida, aquesta càrrega s'allarga. Mesures des que neix l'`mpv` fins al sòcol:
+  - reinici normal: 1,1-1,9 s;
+  - amb la memòria cau buidada: 1,9-3,6 s;
+  - després d'un `apt-get update`: 2,3-4,6 s.
+  `install.sh` executava `apt-get update` i `apt-get install` a cada desplegament, amb el servei en marxa: per això fallava sobretot en desplegar.
+- Arranjament:
+  - `reproductor.py`: espera el sòcol fins a 20 s mentre l'`mpv` sigui viu (si surt, es detecta de seguida) i anota un avís al registre si triga més de 3 s.
+  - `install.sh`: només executa `apt-get` si falta algun paquet.
+- Comprovat a la Pi: 8 reinicis seguits i 3 més després d'un `apt-get update`, sense cap fallada. Totes 11 arrencades a la primera, i en el pitjor cas el sòcol ha trigat 4,6 s. 3 proves noves a `tests/test_reproductor.py` (`ProvesSocolLent`, només a la Pi perquè necessiten un sòcol Unix).
+- Si es volgués més marge de memòria: `--load-scripts=no` als quatre `mpv` (no fem servir cap script Lua). No s'ha fet.
 
 ## Pas 9a: partició de dades a `/data` (21/12/2026, validat)
 
@@ -419,7 +431,7 @@ Hipòtesi:
 - `src/ardmx_media/ordres.py`: capa d'ordres única i servidor del sòcol d'ordres.
 - `tools/ardmx-media-ctl`: ordres per línia d'ordres (fa servir la capa d'ordres).
 - `carta.png` (1920×1080) es genera amb `generar_carta.py`.
-- Proves locals: `.venv/Scripts/python.exe -m unittest discover -s tests`: 181, totes correctes.
+- Proves locals: `.venv/Scripts/python.exe -m unittest discover -s tests`: 184, totes correctes (4 només s'executen a la Pi).
 
 ## Què falta (v1)
 
@@ -441,7 +453,7 @@ Hipòtesi:
 3. Fet: pas 9a, partició de dades a `/data`, validat. La protecció de només lectura, al final del projecte.
 4. Fet: pas 9b, llapis USB dins `ardmx-media/` (càrrega i còpia de seguretat), validat el 22/12.
 5. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
-6. Mirar per què el primer `mpv` falla cada cop que es reinicia el servei.
+6. Fet (22/12): el primer `mpv` ja no falla en reiniciar el servei (vegeu «Reinicis del servei»), pendent de validar.
 
 ## Rollback
 
