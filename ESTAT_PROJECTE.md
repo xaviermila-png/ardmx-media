@@ -121,6 +121,16 @@ Pla aprovat:
 - **Verificada** amb un altre lector (`Generic- Multi-Card`), sense cap desconnexió: la targeta, llegida de nou sencera, dona el mateix SHA256 que la imatge (`C:\ARDMX\imatges_sd\verificar_targeta.ps1`).
 - El lector de targetes es desconnecta uns instants de tant en tant (7 vegades en 14 min, també en un port del darrere): l'script torna a obrir la targeta i continua des del mateix punt. Per restaurar, millor amb un altre lector.
 
+### Llapis USB per OTG (21/12/2026)
+
+Prova només de detecció: no s'ha tocat cap configuració ni s'ha muntat el llapis.
+
+- Connexió: cable OTG (micro-USB al port de dades de la Pi, USB-A al llapis). El mode amfitrió (`dtoverlay=dwc2,dr_mode=host`) ja venia a la configuració original de la targeta.
+- Detecció: el kernel el veu en arrencar i en cada connexió en calent, en ~1 s (`usb-storage`, `/dev/sda`, 8 GB, «General USB Flash Disk», `8644:8003`). `lsblk`: una partició `sda1` **FAT32** (`vfat`, etiqueta «DISC USB»).
+- No es munta sol (no hi ha `udisks2` ni cap regla udev): l'haurà de muntar el servei quan fem la funció de copiar.
+- Tensió: amb el vídeo 1080p amb so en marxa, 4 desconnexions i 4 connexions en 1 minut. 266 mesures de `vcgencmd get_throttled` cada 0,5 s, totes `0x0`; temperatura màxima 58 °C. El vídeo i el so no han fet cap salt (comprovat per l'usuari). Alimentació: convertidor de 12 V a 5 V.
+- La funció de copiar continguts del llapis es farà després del pas 9, perquè els fitxers han d'anar a `/data`.
+
 ### Imatge de la targeta amb Win32 Disk Imager
 
 Fer-la quan la Pi estigui en l'estat bo que es vol guardar (després de la prova de càrrega i just abans del pas 9).
@@ -352,9 +362,10 @@ Hipòtesi:
 ## Següent acció
 
 1. Fet (22/12): convertidor de 12 V a 5 V, sense caigudes de voltatge ni soroll.
-2. L'usuari fa la imatge de la targeta amb Win32 Disk Imager.
+2. Fet: imatge de la targeta, verificada amb un segon lector. Fet: el llapis USB per OTG es detecta sense caigudes de tensió.
 3. Amb el vistiplau de l'usuari: pas 9 (partició de dades). La protecció de només lectura, al final del projecte.
-4. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
+4. Després del pas 9: copiar continguts des del llapis USB a `/data`.
+5. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 
 ## Rollback
 
