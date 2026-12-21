@@ -146,6 +146,23 @@ Proves reals al llapis: les fa l'usuari. Per indicació seva, no s'executa cap p
 - Comprovat a la Pi: 8 reinicis seguits i 3 més després d'un `apt-get update`, sense cap fallada. Totes 11 arrencades a la primera, i en el pitjor cas el sòcol ha trigat 4,6 s. 3 proves noves a `tests/test_reproductor.py` (`ProvesSocolLent`, només a la Pi perquè necessiten un sòcol Unix).
 - Si es volgués més marge de memòria: `--load-scripts=no` als quatre `mpv` (no fem servir cap script Lua). No s'ha fet.
 
+## Arrencada: negre fins al DMX i carta als 5 s sense DMX (22/12/2026, pendent de la prova sense DMX)
+
+- Símptoma (prova de l'usuari): en reiniciar el servei amb DMX connectat, la carta sortia un moment als ~7 s i la imatge tornava als ~10 s.
+- Causa: l'`mpv` de la pantalla arrencava amb `carta.png` com a fitxer inicial i la mostrava tan bon punt tenia la sortida de vídeo. A més, abans de la primera trama el programa demanava la carta sense esperar els 5 s. I el DMX no es començava a llegir fins que s'havien engegat, un per un, els tres `mpv` de so.
+- Arranjament (decisió de l'usuari):
+  - L'`mpv` de la pantalla arrenca amb la imatge negra.
+  - A l'arrencada, la pantalla queda negra fins que arriba DMX (llavors, la imatge que toca) o fins que passen 5 s (`carta_sense_dmx`; 5 si és 0) des que el lector DMX és a punt sense rebre res (llavors, la carta).
+  - Els quatre `mpv` s'engeguen alhora i després s'esperen.
+  - Registre: «Lector DMX a punt» i «Primera trama DMX».
+  - L'avís del sòcol lent només surt si ha calgut esperar de debò.
+- `--load-scripts=no` als quatre `mpv` (no es fa servir cap script Lua): uns 9 MB menys (PSS dels quatre `mpv`: de 122,6 a 113,7 MB).
+- Comprovat amb DMX:
+  - 8 reinicis del servei: cap carta. Primera trama entre 7,4 i 10,2 s després del reinici (abans, la imatge als ~10 s).
+  - Un reinici de la Pi: primera trama als 33 s d'engegar, sense carta. En aquest reinici, l'`mpv` ha trigat 5,7 s a crear el sòcol: amb el límit antic de 5 s també hauria fallat.
+- Per què no és més ràpid: el temps que queda és de l'`mpv` de la pantalla, en crear el dispositiu gràfic. Mesa hi carrega `libLLVM` (117 MB), `libgallium` (49 MB) i `libz3` (26 MB): 3,5 s dins del servei i 0,7 s a mà, perquè amb la memòria justa se n'han de tornar a llegir moltes pàgines de la targeta. Es pot millorar amb més memòria lliure (pas 4: zram).
+- Pendent: provar-ho sense DMX (reinicis del servei i de la Pi): negre i carta als 5 s.
+
 ## Pas 9a: partició de dades a `/data` (21/12/2026, validat)
 
 Fet amb el vistiplau de l'usuari, després de la prova del convertidor i de la imatge verificada de la targeta.
@@ -454,6 +471,7 @@ Hipòtesi:
 4. Fet: pas 9b, llapis USB dins `ardmx-media/` (càrrega i còpia de seguretat), validat el 22/12.
 5. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 6. Fet (22/12): el primer `mpv` ja no falla en reiniciar el servei (vegeu «Reinicis del servei»), pendent de validar.
+7. Arrencada sense carta amb DMX (vegeu «Arrencada: negre fins al DMX»): provat amb DMX; falta la prova sense DMX.
 
 ## Rollback
 
