@@ -1,0 +1,81 @@
+#!/bin/sh
+# ARDMX pas 9: redueix rootfs (p2) a 6 GiB i crea la partició de dades (p3) amb la resta.
+# S'instal·la a /etc/initramfs-tools/scripts/local-premount/ardmx_particions.
+# Només actua si cmdline.txt porta "ardmx_particions" i la targeta encara no té p3.
+# Corre abans de muntar l'arrel. Si alguna comprovació falla, no toca res i l'arrencada continua.
+# Registre: /run/ardmx-particions.log (es conserva en el sistema arrencat).
+
+case "$1" in
+  prereqs) exit 0 ;;
+esac
+
+grep -q ' ardmx_particions' /proc/cmdline || exit 0
+
+L=/run/ardmx-particions.log
+log () {
+  echo "$(cut -d' ' -f1 /proc/uptime) $*" >> "$L"
+  echo "ardmx-particions: $*" > /dev/kmsg 2>/dev/null
+}
+
+D=/dev/mmcblk0
+P2=${D}p2
+P3=${D}p3
+P1_INICI=16384
+P1_MIDA=1048576
+P2_INICI=1064960
+P2_MIDA=12582912          # sectors de 512 bytes = 6 GiB
+P2_BLOCS=1572864          # el mateix en blocs ext4 de 4 KiB
+P3_INICI=13647872         # just després de p2, alineat a 4 MiB
+
+log "inici"
+
+i=0
+while [ ! -b "$P2" ] && [ $i -lt 30 ]; do sleep 1; i=$((i + 1)); done
+if [ ! -b "$P2" ]; then log "ERROR: no trobo $P2; no faig res"; exit 0; fi
+
+if [ -e /sys/class/block/mmcblk0p3 ]; then log "ja hi ha p3; no faig res"; exit 0; fi
+
+TAULA=$(sfdisk -d "$D" 2>>"$L")
+echo "$TAULA" >> "$L"
+if ! echo "$TAULA" | grep -q "^label-id: 0x315f8664$" \
+   || ! echo "$TAULA" | grep -Eq "^${D}p1 : start= *${P1_INICI}, size= *${P1_MIDA}, type=c$" \
+   || ! echo "$TAULA" | grep -Eq "^${P2} : start= *${P2_INICI}, size= *[0-9]+, type=83$"; then
+  log "ERROR: taula de particions inesperada; no faig res"; exit 0
+fi
+
+log "e2fsck de p2"
+e2fsck -f -y "$P2" >> "$L" 2>&1
+r=$?
+if [ $r -ge 4 ]; then log "ERROR: e2fsck ha retornat $r; no faig res"; exit 0; fi
+
+log "resize2fs de p2 a $P2_BLOCS blocs (6 GiB)"
+if ! resize2fs "$P2" "$P2_BLOCS" >> "$L" 2>&1; then
+  log "ERROR: resize2fs ha fallat; la taula no s'ha tocat"; exit 0
+fi
+
+log "nova taula de particions"
+if ! printf 'label: dos\nlabel-id: 0x315f8664\nunit: sectors\n\nstart=%s, size=%s, type=c\nstart=%s, size=%s, type=83\nstart=%s, type=83\n' \
+     $P1_INICI $P1_MIDA $P2_INICI $P2_MIDA $P3_INICI \
+     | sfdisk --wipe never --wipe-partitions never "$D" >> "$L" 2>&1; then
+  log "ERROR: sfdisk ha fallat; p2 ja té 6 GiB de sistema de fitxers dins la partició antiga"; exit 0
+fi
+
+command -v udevadm >/dev/null 2>&1 && udevadm settle --timeout=10 2>/dev/null
+i=0
+while [ ! -b "$P3" ] && [ $i -lt 10 ]; do sleep 1; i=$((i + 1)); done
+if [ ! -b "$P3" ] && [ -e /sys/class/block/mmcblk0p3/dev ]; then
+  mknod "$P3" b $(tr ':' ' ' < /sys/class/block/mmcblk0p3/dev)
+fi
+if [ ! -b "$P3" ]; then log "ERROR: no apareix $P3; caldrà crear-hi el sistema de fitxers després"; exit 0; fi
+
+log "mke2fs de p3"
+if ! mke2fs -t ext4 -L ardmx-dades -F "$P3" >> "$L" 2>&1; then
+  log "ERROR: mke2fs de p3 ha fallat"; exit 0
+fi
+
+log "comprovació final de p2"
+e2fsck -f -n "$P2" >> "$L" 2>&1
+log "e2fsck -n de p2: $?"
+sfdisk -d "$D" >> "$L" 2>&1
+log "FET"
+exit 0

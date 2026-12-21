@@ -1,0 +1,20 @@
+#!/bin/sh
+# ARDMX pas 9: posa a l'initramfs les eines per reduir rootfs i crear la partició de dades.
+# S'instal·la a /etc/initramfs-tools/hooks/ardmx-particions i s'esborra quan s'ha fet.
+
+PREREQ=""
+prereqs () { echo "${PREREQ}"; }
+case "${1}" in
+  prereqs) prereqs; exit 0 ;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+copy_exec /usr/sbin/e2fsck /sbin
+copy_exec /usr/sbin/resize2fs /sbin
+copy_exec /usr/sbin/sfdisk /sbin
+copy_exec /usr/sbin/mke2fs /sbin
+mkdir -p "${DESTDIR}/etc"
+cp /etc/mke2fs.conf "${DESTDIR}/etc/mke2fs.conf"
+
+exit 0

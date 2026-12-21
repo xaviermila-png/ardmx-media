@@ -6,3 +6,4 @@
 *.png     binary
 tools/*   text eol=lf
 alsa/*    text eol=lf
+pi-config/pas9/* text eol=lf
