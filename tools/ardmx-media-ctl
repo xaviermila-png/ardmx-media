@@ -124,6 +124,9 @@ def copia_usb(json_cru):
         time.sleep(0.5)
     if json_cru:
         return envia("usb_estat", [0])
+    if dades.get("error") and not dades.get("total"):
+        print(f"Error: {dades['error']}", file=sys.stderr)
+        return {"ok": False, "mostrat": True}
     if dades.get("llapis"):
         llapis = dades["llapis"]
         print(f"Llapis: {llapis['dispositiu']} ({llapis['sistema']}"
