@@ -146,11 +146,11 @@ Proves reals al llapis: les fa l'usuari. Per indicació seva, no s'executa cap p
 - Comprovat a la Pi: 8 reinicis seguits i 3 més després d'un `apt-get update`, sense cap fallada. Totes 11 arrencades a la primera, i en el pitjor cas el sòcol ha trigat 4,6 s. 3 proves noves a `tests/test_reproductor.py` (`ProvesSocolLent`, només a la Pi perquè necessiten un sòcol Unix).
 - Si es volgués més marge de memòria: `--load-scripts=no` als quatre `mpv` (no fem servir cap script Lua). No s'ha fet.
 
-## Pas 3 (v1 final): adreça 451 (22/12/2026, desplegat, pendent de validar)
+## Pas 3 (v1 final): adreça 451 (validat el 22/12/2026)
 
 - Adreça per defecte 451 a `config.py` (valor per defecte i de reserva), a la `config.ini` de fàbrica d'`install.sh`, a `pi-config/config.ini` i a l'especificació.
 - La Pi ja és a 451 (`ardmx-media-ctl adreca 451`): el monitor mostra els canals 451–462.
-- Comprovat amb l'ARDMX als canals 451–462: 40 trames/s, 0 errors; el monitor mostra els 12 canals i el mòdul reprodueix vídeo 1, música 1 i tro en bucle. Falta la validació a la pantalla.
+- Comprovat amb l'ARDMX als canals 451–462: 40 trames/s, 0 errors; el monitor mostra els 12 canals i el mòdul reprodueix vídeo 1, música 1 i tro en bucle. Validat per l'usuari a la pantalla i als altaveus (el volum de l'efecte a 136 és cosa de la programació de l'ARDMX). Etiqueta `adreca451-validat`.
 
 ## Memòria i intercanvi (22/12/2026, mesura)
 
