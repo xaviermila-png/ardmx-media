@@ -48,8 +48,16 @@ e2fsck -f -y "$P2" >> "$L" 2>&1
 r=$?
 if [ $r -ge 4 ]; then log "ERROR: e2fsck ha retornat $r; no faig res"; exit 0; fi
 
+# Sense rellotge amb pila, aquí la data és antiga: e2fsck desa una "última revisió" anterior
+# a l'últim muntatge i resize2fs demana un altre e2fsck. Es comprova que el sistema de
+# fitxers és net (codi 0) i llavors es força resize2fs (-f), que només se salta aquesta comprovació.
+log "e2fsck -n de comprovació"
+e2fsck -f -n "$P2" >> "$L" 2>&1
+r=$?
+if [ $r -ne 0 ]; then log "ERROR: p2 no queda net (e2fsck -n: $r); no faig res"; exit 0; fi
+
 log "resize2fs de p2 a $P2_BLOCS blocs (6 GiB)"
-if ! resize2fs "$P2" "$P2_BLOCS" >> "$L" 2>&1; then
+if ! resize2fs -f "$P2" "$P2_BLOCS" >> "$L" 2>&1; then
   log "ERROR: resize2fs ha fallat; la taula no s'ha tocat"; exit 0
 fi
 

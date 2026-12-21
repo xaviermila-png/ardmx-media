@@ -3,6 +3,11 @@ Description=ARDMX Media DMX receiver
 # Sense Weston: un sol mpv dibuixa directament per DRM/KMS.
 # Les unitats del prototip (ardmx-video) i de Weston no poden conviure amb aquesta.
 Conflicts=ardmx-video.service ardmx-weston.service
+# Partició de dades (pas 9): continguts i config.ini són a /data i es veuen a les rutes de
+# sempre amb muntatges bind (fstab, nofail). S'espera que estiguin fets, però si fallen el
+# servei arrenca igualment (sense continguts mostra la carta).
+Wants=data.mount srv-ardmx\x2dmedia.mount etc-ardmx\x2dmedia.mount
+After=data.mount srv-ardmx\x2dmedia.mount etc-ardmx\x2dmedia.mount
 StartLimitIntervalSec=0
 
 [Service]
