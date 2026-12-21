@@ -307,11 +307,22 @@ def bucle(principal=None):
 
             if servei.usb.pendent_recarrega:
                 # S'ha acabat una còpia des del llapis: es rellegeixen les llistes
-                # sense reiniciar. El que es veu o sona continua; el número triat
-                # agafa el fitxer nou quan es torna a carregar.
+                # sense reiniciar. Un fitxer substituït amb el mateix nom continua
+                # fins que es torna a carregar. Si s'ha esborrat el que es veu o
+                # sona, és com si el número ja no existís: negre o silenci.
                 servei.usb.pendent_recarrega = False
                 recarrega_llistes(carpeta, visuals, audios, efectes)
-                servei.durades.afegeix(servei.usb.canviades)
+                servei.durades.afegeix([r for r in servei.usb.canviades if os.path.exists(r)])
+                for nom, valor, llista in (("Visual", visual_estable, visuals),
+                                           ("Àudio", audio_estable, audios),
+                                           ("Efecte", efecte_estable, efectes)):
+                    if valor and valor not in llista:
+                        logging.warning("%s %d esborrat per la còpia del llapis: %s", nom, valor,
+                                        "pantalla negra" if nom == "Visual" else "silenci")
+                if capa_efectes.sonant and capa_efectes.ruta not in efectes.values() \
+                        and not control.prova_de("efecte"):
+                    capa_efectes.reproductor.silenci()
+                    capa_efectes.ruta = None
 
             if not pantalla.viu():
                 raise RuntimeError("mpv s'ha aturat; surto perquè systemd reiniciï el servei")

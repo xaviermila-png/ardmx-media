@@ -17,7 +17,7 @@ Què fa ara el sistema:
   - Un efecte `.mp4` només es veu amb el canal 1 a 0; amb un visual, només sona.
 - So: tot pel DAC PCM5102A (jack), amb mescla dmix (`sortida = i2s` a `config.ini`). `sortida = hdmi` només per a proves.
 - Monitor en directe: `ssh -t xavier@192.168.1.105 ardmx-media-monitor`.
-- Ordres (com l'app a la v2): `ssh xavier@192.168.1.105 ardmx-media-ctl ...` (`estat`, `versio`, `adreca [N]`, `sortida [i2s|hdmi]`, `visuals`, `audios`, `efectes`, `continguts`, `prova visual|audio|efecte N`, `atura`, `identifica`, `usb`; `--json` per veure la resposta crua).
+- Ordres (com l'app a la v2): `ssh xavier@192.168.1.105 ardmx-media-ctl ...` (`estat`, `versio`, `adreca [N]`, `sortida [i2s|hdmi]`, `visuals`, `audios`, `efectes`, `continguts`, `prova visual|audio|efecte N`, `atura`, `identifica`, `usb`, `usb copia`; `--json` per veure la resposta crua).
 - Important per a les escenes: posar el canal 3 i els volums (canals 5, 8 i 11) a 255, o la pantalla queda negra i sense so.
 - **La Pi s'ha d'alimentar amb una font de paret pròpia de 2,5 A o més** (connector `PWR`): per l'USB de l'ordinador el DAC fa un murmuri constant (vegeu «Pas 6»), i amb una font de 2 A la Pi es reiniciava amb el vídeo 1080p, la música i un efecte alhora (vegeu «Pas 7»).
 - Amb `sortida = hdmi`, el so només surt si la Pi arrenca amb el monitor encès (sense EDID no hi ha àudio HDMI).
@@ -101,28 +101,33 @@ Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-con
 ## Còpia des del llapis USB: `ardmx-media-ctl usb` (21/12/2026, pendent de validar)
 
 Decisions de l'usuari:
-- Només amb ordre: `ssh xavier@192.168.1.105 ardmx-media-ctl usb` (a la v2, des de l'app). Endollar el llapis no fa res sol.
+- Només amb ordre (a la v2, des de l'app). Endollar el llapis no fa res sol.
 - Al llapis: carpetes `visual/`, `audio/` i `efectes/` a l'arrel, amb fitxers numerats pel prefix del nom, com a la Pi. La resta s'ignora.
-- Un fitxer que és a la Pi però no al llapis es queda.
-- Regla per a cada fitxer del llapis (correcció del 21/12: també es compara el contingut):
+- **Mirall per carpeta** (canvi del 21/12, substitueix «no s'esborra mai res»): cada carpeta que és al llapis queda a la Pi exactament igual; els fitxers de la Pi que no hi són s'esborren. Una carpeta que no és al llapis, a la Pi no es toca. Si el llapis no té cap de les tres carpetes, no es fa res i surt un error clar.
+- Comparació de cada fitxer del llapis:
   - no hi ha cap fitxer amb aquest número a la Pi → **nou**;
-  - mateix número i nom diferent → **substitueix** (s'esborra el vell);
+  - mateix número i nom diferent → **substitueix** (el vell surt com a **esborra**);
   - mateix nom i mida diferent → **substitueix**;
   - mateix nom i mateixa mida → es compara byte a byte: si és diferent, **substitueix**; si és igual, **idèntic** (no es copia).
-- En acabar, el servei torna a llegir les llistes sense reiniciar-se.
+- **Ordre:** primer es copia tot el que és nou o ha canviat. Només si totes les còpies han anat bé i el llapis encara es pot llegir, s'esborren els sobrants. Si es treu el llapis o hi ha un error, no s'esborra res.
+- **Dos passos:** `ssh xavier@192.168.1.105 ardmx-media-ctl usb` mostra què es farà, fitxer per fitxer (`nou`, `substitueix`, `idèntic`, `esborra`, `ignorat`), sense tocar res. `ardmx-media-ctl usb copia` ho fa. A la v2, l'app farà servir aquests dos passos com a pantalla de confirmació.
+- En acabar, el servei torna a llegir les llistes sense reiniciar-se. Si s'ha esborrat el fitxer que es veu o sona, és com si el número ja no existís (negre o silenci) i s'anota al registre.
 
 Com funciona (`src/ardmx_media/usb.py`):
-- Troba la primera partició USB amb FAT32, exFAT, NTFS o ext4 (`lsblk`), la munta **només de lectura** a `/run/ardmx-media-usb`, copia i la desmunta. Res a `/etc/fstab`.
-- La còpia va en un fil a part, amb prioritat baixa (nice 19): el bucle continua llegint el DMX.
+- Troba la primera partició USB amb FAT32, exFAT, NTFS o ext4 (`lsblk`), la munta **només de lectura** a `/run/ardmx-media-usb`, fa la feina i la desmunta. Res a `/etc/fstab`.
+- `planifica()` fa el pla sense tocar res; `executa_pla()` el torna a calcular i l'executa (per si el llapis ha canviat entre els dos passos).
+- La feina va en un fil a part, amb prioritat baixa (nice 19): el bucle continua llegint el DMX.
 - Cada fitxer s'escriu amb un nom temporal (`.nom.ardmx-tmp`), es desa al disc (`fsync`) i després es canvia pel definitiu. Un tall de corrent a mitja còpia deixa el fitxer vell o el nou, mai un de mig copiat. Els temporals que hagin quedat s'esborren a la còpia següent.
-- Deixa sempre 64 MB lliures a `/data`; si no hi cap, el fitxer surt com a «error» i no es copia.
+- Deixa sempre 64 MB lliures a `/data`; si no hi cap un fitxer, la còpia s'atura amb un error i no s'esborra res.
 - Els fitxers copiats són de l'usuari `xavier` (com la carpeta), perquè `scp` els pugui continuar sobreescrivint.
-- `ardmx-media-ctl usb` mostra cada fitxer a mesura que es copia: `nou`, `substitueix`, `idèntic`, `ignorat` o `error`, amb el motiu. Amb `--json`, la resposta crua. Ordres de la capa: `usb` (comença) i `usb_estat` (progrés).
-- Què es veu durant la còpia: el que és a la pantalla o sona continua. Si un fitxer substituït tenia el **mateix nom**, la versió nova surt la propera vegada que el DMX el tria. Si tenia el **mateix número i un altre nom**, el fitxer nou es carrega de seguida, des del principi.
-- Proves automàtiques: `tests/test_usb.py` (14), entre elles la de dos fitxers amb el mateix nom i la mateixa mida però contingut diferent. 165 proves al PC, totes correctes.
+- Un fitxer substituït amb el **mateix nom** continua sonant o veient-se fins que el DMX el torna a carregar. Si tenia el **mateix número i un altre nom**, el vell s'esborra: la imatge i la música carreguen el nou de seguida, des del principi; un efecte que sonava s'atura.
+- Ordres de la capa: `usb` (pla), `usb copia` (còpia) i `usb_estat` (progrés). Amb `--json`, la resposta crua.
+- Proves automàtiques: `tests/test_usb.py` (18). Inclouen les que va demanar l'usuari: un llapis amb menys fitxers que la Pi (s'esborren els sobrants), un llapis sense la carpeta `efectes` (els efectes es mantenen), un llapis sense cap carpeta (no fa res) i treure el llapis a mitja còpia (no s'esborra res). També la de dos fitxers amb el mateix nom i la mateixa mida però contingut diferent. 169 proves al PC, totes correctes.
+- Compte: una carpeta **buida** al llapis buida la mateixa carpeta de la Pi (és el mirall). El pla ho mostra abans.
 
-Prova amb el llapis (pendent):
+Prova amb el llapis:
 - Fitxers de prova al PC: `C:\ARDMX\prova_usb\`. Còpia de seguretat de les carpetes de la Pi abans de la prova: `/data/ardmx-media/copia-abans-usb/`.
+- La primera versió (sense mirall) l'ha provada l'usuari; resultat pendent.
 
 Problema vist (ja existia, no ve d'aquest canvi): cada cop que el servei es **reinicia** (per exemple, en desplegar), el primer `mpv` no crea el sòcol IPC (`mpv no ha creat el sòcol IPC`) i systemd el torna a arrencar: uns 9 s de pantalla sense control. En arrencar la Pi no passa. Pendent de mirar.
 
@@ -411,7 +416,7 @@ Hipòtesi:
 - `src/ardmx_media/ordres.py`: capa d'ordres única i servidor del sòcol d'ordres.
 - `tools/ardmx-media-ctl`: ordres per línia d'ordres (fa servir la capa d'ordres).
 - `carta.png` (1920×1080) es genera amb `generar_carta.py`.
-- Proves locals: `.venv/Scripts/python.exe -m unittest discover -s tests`: 165, totes correctes.
+- Proves locals: `.venv/Scripts/python.exe -m unittest discover -s tests`: 169, totes correctes.
 
 ## Què falta (v1)
 
@@ -431,7 +436,7 @@ Hipòtesi:
 1. Fet (21/12): convertidor de 12 V a 5 V, sense caigudes de voltatge ni soroll.
 2. Fet: imatge de la targeta, verificada amb un segon lector. Fet: el llapis USB per OTG es detecta sense caigudes de tensió.
 3. Fet: pas 9a, partició de dades a `/data`, validat. La protecció de només lectura, al final del projecte.
-4. Còpia des del llapis USB a `/data` (`ardmx-media-ctl usb`): feta, pendent de la prova amb el llapis.
+4. Còpia des del llapis USB a `/data` en mirall (`ardmx-media-ctl usb` i `usb copia`): feta, pendent de la prova amb el llapis.
 5. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 6. Mirar per què el primer `mpv` falla cada cop que es reinicia el servei.
 

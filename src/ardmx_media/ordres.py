@@ -17,8 +17,10 @@ Proves i DMX conviuen (decisions de l'usuari, 21/12/2026):
 - Durant la prova, la brillantor i el volum són sencers.
 - «Identifica't»: 10 s de carta d'ajust amb l'adreça DMX ben gran, tot el so
   en silenci excepte tres bips curts al principi. Després torna el DMX.
-- «usb» copia els continguts d'un llapis USB a /data en segon pla (vegeu
-  usb.py); «usb_estat» en dona el progrés i el resultat de cada fitxer.
+- «usb» diu què caldria fer perquè la Pi quedi igual que el llapis USB
+  (mirall per carpeta), sense tocar res; «usb copia» ho fa, en segon pla
+  (vegeu usb.py). «usb_estat» en dona el progrés i el resultat de cada fitxer.
+  A la v2, l'app farà servir aquests dos passos com a pantalla de confirmació.
 """
 
 import json
@@ -193,12 +195,19 @@ class Ordres:
         return f"{prova['capa']} {prova['numero']} ({os.path.basename(prova['ruta'])})"
 
     # --- Llapis USB ---------------------------------------------------------
-    def usb(self):
-        """Comença a copiar els continguts del llapis. Si ja copia, no en comença cap altra."""
-        comencada = self.servei.usb.comenca()
+    def usb(self, accio=None):
+        """Sense argument, el pla (què es farà); amb «copia», la còpia en mirall.
+
+        Si ja n'hi ha una en curs, no en comença cap altra.
+        """
+        if accio not in (None, "copia"):
+            raise ErrorOrdre("ús: usb [copia]")
+        copia = accio == "copia"
+        comencada = self.servei.usb.comenca(copia=copia)
         if comencada:
-            logging.info("Ordre: còpia des del llapis USB")
-        return {"comencada": comencada, "en_curs": True}
+            logging.info("Ordre: %s des del llapis USB", "còpia" if copia else "pla")
+        return {"comencada": comencada, "en_curs": True,
+                "copia": copia if comencada else self.servei.usb.copia}
 
     def usb_estat(self, des_de=0):
         """Progrés de la còpia: les files a partir de la número `des_de`."""
