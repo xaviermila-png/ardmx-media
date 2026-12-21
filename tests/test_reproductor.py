@@ -31,6 +31,7 @@ class ProvesPantalla(unittest.TestCase):
         self.assertIn("--vo=gpu", args)
         self.assertIn("--gpu-context=drm", args)
         self.assertIn("--hwdec=no", args)
+        self.assertIn("--load-scripts=no", args)
         self.assertIn("--drm-connector=HDMI-A-1", args)
         self.assertIn("--idle=yes", args)
         self.assertIn("--image-display-duration=inf", args)
@@ -84,6 +85,7 @@ class ProvesPas7(unittest.TestCase):
     def test_arguments_audio(self):
         args = arguments_audio("/run/ardmx-media/so-a.sock")
         self.assertIn("--no-video", args)
+        self.assertIn("--load-scripts=no", args)
         self.assertIn("--audio-device=alsa/ardmx_dac", args)
         self.assertIn("--keep-open=yes", args)
         self.assertIn("--input-ipc-server=/run/ardmx-media/so-a.sock", args)

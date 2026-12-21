@@ -59,6 +59,9 @@ def arguments_mpv(fitxer_inicial=RUTA_CARTA, ruta_socl=RUTA_SOCL, mode_drm=MODE_
         *mode,
         f"--audio-device={DISPOSITIUS_SO[sortida_so]}",
         "--config=no",
+        # Cap script Lua (osc, stats, console, ytdl...): no se'n fa servir cap i
+        # cadascun ocupa memòria, que a la Zero 2W va justa (22/12/2026).
+        "--load-scripts=no",
         # vo=gpu sobre DRM/KMS (sense compositor): la GPU escala i converteix els
         # colors. Amb --vo=drm la conversió es fa per CPU i un vídeo 1080p30
         # perd la meitat de les imatges a la Zero 2W.
@@ -125,6 +128,9 @@ class ClientMpv:
     def _connectar(self):
         """Espera que l'mpv llançat creï el sòcol IPC i s'hi connecta."""
         inici = self._inici_proces
+        # Només s'avisa si ha calgut esperar de debò (amb els quatre mpv llançats
+        # alhora, els de so ja tenen el sòcol quan la pantalla està a punt).
+        ha_esperat = not os.path.exists(self.ruta_socl)
         while time.monotonic() - inici < TEMPS_SOCOL:
             if os.path.exists(self.ruta_socl):
                 break
@@ -136,7 +142,7 @@ class ClientMpv:
             self.proc.terminate()
             raise RuntimeError(f"mpv no ha creat el sòcol IPC en {TEMPS_SOCOL:.0f} s")
         trigat = time.monotonic() - inici
-        if trigat >= AVIS_SOCOL:
+        if ha_esperat and trigat >= AVIS_SOCOL:
             logging.warning("L'mpv (%s) ha trigat %.1f s a crear el sòcol IPC",
                             os.path.basename(self.ruta_socl), trigat)
 
@@ -375,6 +381,7 @@ def arguments_audio(ruta_socl, sortida_so="i2s", keep_open=True):
     return [
         "mpv",
         "--config=no",
+        "--load-scripts=no",
         f"--audio-device={DISPOSITIUS_SO[sortida_so]}",
         # Només so: d'un efecte .mp4 no es descodifica la imatge.
         "--no-video",
