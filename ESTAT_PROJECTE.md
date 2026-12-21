@@ -98,7 +98,43 @@ Comprovació amb un **tall de corrent** (18/12, validat per l'usuari):
 
 Rollback (targeta nova): vegeu «Rollback» al final d'aquest document i `pi-config/README.md`. Les còpies `*.ardmx-backup-before-*` només existeixen a la targeta vella.
 
-## Pas 9: pla aprovat, pendent d'executar (21/12/2026)
+## Pas 9a: partició de dades a `/data` (21/12/2026, desplegat, pendent de validar)
+
+Fet amb el vistiplau de l'usuari, després de la prova del convertidor i de la imatge verificada de la targeta.
+
+**Particions** (identificador del disc `315f8664`, sense canvis: `cmdline.txt` i `fstab` continuen trobant el sistema):
+
+| Partició | Inici (sector) | Mida | Contingut |
+|---|---|---|---|
+| `mmcblk0p1` | 16384 | 512 MiB | `bootfs` (vfat), sense canvis |
+| `mmcblk0p2` | 1064960 | **6 GiB** (abans 13,9 GiB) | `rootfs` (ext4), 3,2 GB ocupats, 2,5 GB lliures |
+| `mmcblk0p3` | 13647872 | **7,9 GiB** | `ardmx-dades` (ext4), muntada a `/data` |
+
+**Com s'ha fet:** un script d'initramfs d'un sol ús (`pi-config/pas9/ardmx_particions` i `hook-ardmx-particions`) que només actuava amb la marca `ardmx_particions` a `cmdline.txt`. Abans de muntar l'arrel: comprova la taula de particions, `e2fsck -f -y`, `e2fsck -f -n` (ha de donar 0), `resize2fs -f` a 6 GiB, i `sfdisk` amb la taula nova. Registres a la Pi: `/var/tmp/ardmx-particions-intent1.log` i `-intent2.log`.
+- Intent 1: `resize2fs` es nega («Please run e2fsck -f first») perquè, sense rellotge amb pila, la data de la revisió queda abans de l'últim muntatge. No es toca res. Solució: la segona revisió amb `-n` i `resize2fs -f`.
+- Intent 2: reducció i taula nova correctes (25 s més d'arrencada). El `mke2fs` de l'initramfs és el de BusyBox (no accepta `-t ext4`): la partició 3 es formata després amb el sistema en marxa (`mkfs.ext4 -L ardmx-dades`).
+- Després: marca treta de `cmdline.txt` (idèntic a la còpia), script i *hook* esborrats, `initramfs8` original restaurat. `initramfs_2712` (només Pi 5, no s'usa) queda regenerat amb `MODULES=dep`.
+- Còpies de seguretat d'abans: a la Pi, `/boot/firmware/{cmdline.txt,config.txt,initramfs8,particions}.ardmx-backup-before-pas9` i `/etc/fstab.ardmx-backup-before-pas9`; al repositori, `pi-config/pas9/*.before-pas9`.
+
+**Dades a `/data`** (rutes de sempre amb muntatges *bind*, sense canviar el codi):
+
+```
+PARTUUID=315f8664-03  /data  ext4  defaults,noatime,nofail,x-systemd.device-timeout=10s  0  2
+/data/ardmx-media/continguts  /srv/ardmx-media  none  bind,nofail,x-systemd.requires-mounts-for=/data  0  0
+/data/ardmx-media/config      /etc/ardmx-media  none  bind,nofail,x-systemd.requires-mounts-for=/data  0  0
+```
+
+- Continguts (8 fitxers, comprovats amb `md5sum`) a `/data/ardmx-media/continguts/{visual,audio,efectes}`; `config.ini` a `/data/ardmx-media/config/`. Tot es continua copiant a `/srv/ardmx-media/...` com sempre.
+- Al sistema queden `/srv/ardmx-media/{visual,audio,efectes}` buides i una còpia de `config.ini` a `/etc/ardmx-media` (amagades pel *bind*): si `/data` no es muntés, el servei arrenca igualment, sense continguts (carta) i amb aquesta configuració de reserva.
+- `ardmx-media.service` té `Wants=` i `After=` dels tres muntatges. En arrencar: muntatges als 14,4 s, servei als 20,8 s.
+- Comprovat: després d'un reinici, els tres muntatges, el servei i el DMX bé; `ardmx-media-ctl continguts` llista els fitxers de `/data`; `ardmx-media-ctl adreca 1` desa `config.ini` a `/data`.
+- `fstab` nou a `pi-config/pas9/fstab.after-pas9`.
+
+**Com desfer-ho:** restaurar la imatge verificada `C:\ARDMX\imatges_sd\ardmx-sd-2026-12-21.img` (torna la targeta a l'estat d'abans del pas 9). Sense imatge: copiar els continguts de `/data` a `/srv/ardmx-media` i `config.ini` a `/etc/ardmx-media`, i treure les tres línies de `fstab` (o restaurar `/etc/fstab.ardmx-backup-before-pas9`); la partició 3 pot quedar sense fer servir.
+
+**Pendent del pas 9:** la protecció de només lectura (al final del projecte; cal comprovar llavors que `/data` continua sent d'escriptura) i la prova final de 20 talls de corrent amb tota la càrrega.
+
+## Pas 9: pla aprovat (21/12/2026)
 
 L'usuari ha autoritzat el pas 9 tal com es va proposar, però **no s'ha de començar fins que doni el vistiplau**, quan s'hagin fet abans aquestes dues coses (fetes el 21/12/2026):
 
@@ -350,7 +386,7 @@ Hipòtesi:
 
 - Pas 3: validat.
 - Pas 4: validat. Pas 5: validat. Pas 6: validat. Pas 7: validat. Pas 8: validat.
-- Pas 9: partició de dades i, al final, sistema de només lectura. Aprovat per l'usuari; es començarà quan doni el vistiplau, després de la prova del convertidor i de la imatge de la targeta.
+- Pas 9a (partició de dades a `/data`): desplegat el 21/12/2026, pendent de validar. Falten la protecció de només lectura (al final del projecte) i la prova de 20 talls de corrent.
 
 ## GitHub
 
@@ -363,7 +399,7 @@ Hipòtesi:
 
 1. Fet (21/12): convertidor de 12 V a 5 V, sense caigudes de voltatge ni soroll.
 2. Fet: imatge de la targeta, verificada amb un segon lector. Fet: el llapis USB per OTG es detecta sense caigudes de tensió.
-3. Amb el vistiplau de l'usuari: pas 9 (partició de dades). La protecció de només lectura, al final del projecte.
+3. Fet: pas 9a, partició de dades a `/data`. Pendent: validació de l'usuari. La protecció de només lectura, al final del projecte.
 4. Després del pas 9: copiar continguts des del llapis USB a `/data`.
 5. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
 

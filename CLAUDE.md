@@ -39,7 +39,7 @@ Projecte per rebre DMX512 per UART i reproduir vídeo i so en una Raspberry Pi Z
 - Continguts de so: `/srv/ardmx-media/audio/` (`.mp3`, `.wav`) i `/srv/ardmx-media/efectes/` (`.mp3`, `.wav`, `.mp4`).
 - Només un procés pot tenir la pantalla DRM: abans de provar un `mpv` a mà, atura `ardmx-media.service`.
 - Per què `vo=gpu` i `hwdec=no`: a la Zero 2W, `--vo=drm` o `--hwdec=v4l2m2m-copy` perden la meitat de les imatges d'un vídeo 1080p30; `vo=gpu` amb descodificació per CPU el reprodueix sense pèrdues (~165 % CPU).
-- Continguts: `/srv/ardmx-media/visual/` (`.mp4`, `.jpg`, `.png`), numerats pel prefix del nom. La llista es llegeix en arrencar el servei: després de copiar fitxers, `sudo systemctl restart ardmx-media`.
+- Continguts: `/srv/ardmx-media/visual/` (`.mp4`, `.jpg`, `.png`), numerats pel prefix del nom. Des del pas 9 són a la partició de dades (`/data/ardmx-media/continguts`, i `config.ini` a `/data/ardmx-media/config`), muntades a les rutes de sempre amb *bind* a `/etc/fstab`. La llista es llegeix en arrencar el servei: després de copiar fitxers, `sudo systemctl restart ardmx-media`.
 
 ## Configuració d'arrencada (rollback)
 
