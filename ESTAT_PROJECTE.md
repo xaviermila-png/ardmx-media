@@ -432,8 +432,8 @@ Hipòtesi:
 2. Fet: imatge de la targeta, verificada amb un segon lector. Fet: el llapis USB per OTG es detecta sense caigudes de tensió.
 3. Fet: pas 9a, partició de dades a `/data`, validat. La protecció de només lectura, al final del projecte.
 4. Còpia des del llapis USB a `/data` (`ardmx-media-ctl usb`): feta, pendent de la prova amb el llapis.
-6. Mirar per què el primer `mpv` falla cada cop que es reinicia el servei.
 5. Provar el projector de l'espectacle amb el mode `1920x1080MR`.
+6. Mirar per què el primer `mpv` falla cada cop que es reinicia el servei.
 
 ## Rollback
 
