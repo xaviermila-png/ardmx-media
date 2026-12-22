@@ -326,17 +326,74 @@ class ProvesFos(unittest.TestCase):
         fos = self.fos
         self.assertEqual(fos.actualitza(10.0, fitxer(B), 4.0), (fitxer(A), 1.0))
         self.assertEqual(fos.actualitza(11.0, fitxer(B), 4.0), (fitxer(A), 0.5))
-        self.assertEqual(fos.actualitza(12.0, fitxer(B), 4.0), (fitxer(B), 0.0))  # canvi de fitxer
-        self.assertEqual(fos.actualitza(13.0, fitxer(B), 4.0), (fitxer(B), 0.5))
-        self.assertEqual(fos.actualitza(14.0, fitxer(B), 4.0), (fitxer(B), 1.0))
+        # Arriba a negre: A continua carregat, en negre ferm.
+        self.assertEqual(fos.actualitza(12.0, fitxer(B), 4.0), (fitxer(A), 0.0))
+        self.assertEqual(fos.actualitza(12.05, fitxer(B), 4.0), (fitxer(A), 0.0))
+        # Passat el negre ferm, canvi de fitxer; es queda a negre fins a la primera imatge.
+        self.assertEqual(fos.actualitza(12.1, fitxer(B), 4.0, llesta=False), (fitxer(B), 0.0))
+        self.assertEqual(fos.actualitza(12.6, fitxer(B), 4.0, llesta=False), (fitxer(B), 0.0))
+        # La pujada compta des que la imatge és a la pantalla.
+        self.assertEqual(fos.actualitza(12.7, fitxer(B), 4.0, llesta=True), (fitxer(B), 0.0))
+        self.assertEqual(fos.actualitza(13.7, fitxer(B), 4.0), (fitxer(B), 0.5))
+        self.assertEqual(fos.actualitza(14.7, fitxer(B), 4.0), (fitxer(B), 1.0))
         self.assertEqual(fos.estat, "quiet")
+        self.assertFalse(fos.espera_esgotada)
+
+    def test_el_canvi_de_fitxer_no_consulta_lestat_anterior(self):
+        # A la volta del canvi de fitxer, `llesta` encara parla del fitxer d'abans.
+        fos = self.fos
+        fos.actualitza(0.0, fitxer(B), 2.0)
+        fos.actualitza(1.0, fitxer(B), 2.0)
+        self.assertEqual(fos.actualitza(1.1, fitxer(B), 2.0, llesta=True), (fitxer(B), 0.0))
+        self.assertEqual(fos.estat, "esperant")
+
+    def test_sense_primera_imatge_puja_al_cap_de_lespera_maxima(self):
+        fos = self.fos
+        fos.actualitza(0.0, fitxer(B), 2.0)
+        fos.actualitza(1.0, fitxer(B), 2.0)
+        fos.actualitza(1.1, fitxer(B), 2.0, llesta=False)
+        self.assertEqual(fos.actualitza(4.0, fitxer(B), 2.0, llesta=False), (fitxer(B), 0.0))
+        self.assertEqual(fos.estat, "esperant")
+        fos.actualitza(4.1, fitxer(B), 2.0, llesta=False)
+        self.assertEqual(fos.estat, "pujant")
+        self.assertTrue(fos.espera_esgotada)
+        self.assertEqual(fos.actualitza(5.1, fitxer(B), 2.0, llesta=False), (fitxer(B), 1.0))
+
+    def test_un_altre_visual_mentre_espera(self):
+        fos = self.fos
+        fos.actualitza(0.0, fitxer(B), 2.0)
+        fos.actualitza(1.0, fitxer(B), 2.0)
+        fos.actualitza(1.1, fitxer(B), 2.0, llesta=False)
+        self.assertEqual(fos.actualitza(1.3, fitxer(FOTO), 2.0, llesta=False), (fitxer(FOTO), 0.0))
+        self.assertEqual(fos.estat, "esperant")
+        # El «llesta» d'aquesta volta encara és de B: no compta.
+        self.assertEqual(fos.actualitza(1.3, fitxer(FOTO), 2.0, llesta=False), (fitxer(FOTO), 0.0))
+        fos.actualitza(1.5, fitxer(FOTO), 2.0, llesta=True)
+        self.assertEqual(fos.actualitza(2.5, fitxer(FOTO), 2.0), (fitxer(FOTO), 1.0))
+
+    def test_al_negre_mentre_espera(self):
+        fos = self.fos
+        fos.actualitza(0.0, fitxer(B), 2.0)
+        fos.actualitza(1.0, fitxer(B), 2.0)
+        fos.actualitza(1.1, fitxer(B), 2.0, llesta=False)
+        self.assertEqual(fos.actualitza(1.2, NEGRE, 2.0, llesta=False), (NEGRE, 0.0))
+        self.assertEqual(fos.estat, "quiet")
+
+    def test_tornar_al_visual_durant_el_negre_ferm(self):
+        fos = self.fos
+        fos.actualitza(0.0, fitxer(B), 2.0)
+        fos.actualitza(1.0, fitxer(B), 2.0)           # A a negre, encara carregat
+        self.assertEqual(fos.actualitza(1.05, fitxer(A), 2.0), (fitxer(A), 0.0))
+        self.assertEqual(fos.actualitza(2.1, fitxer(A), 2.0), (fitxer(A), 1.0))
 
     def test_del_negre_nomes_fos_dentrada(self):
         fos = FosImatge()
         fos.actualitza(0.0, NEGRE, 0)
         self.assertEqual(fos.actualitza(5.0, fitxer(A), 2.0), (fitxer(A), 0.0))
-        self.assertEqual(fos.actualitza(5.5, fitxer(A), 2.0), (fitxer(A), 0.5))
-        self.assertEqual(fos.actualitza(6.0, fitxer(A), 2.0), (fitxer(A), 1.0))
+        self.assertEqual(fos.actualitza(5.2, fitxer(A), 2.0, llesta=False), (fitxer(A), 0.0))
+        self.assertEqual(fos.actualitza(5.3, fitxer(A), 2.0, llesta=True), (fitxer(A), 0.0))
+        self.assertEqual(fos.actualitza(5.8, fitxer(A), 2.0), (fitxer(A), 0.5))
+        self.assertEqual(fos.actualitza(6.3, fitxer(A), 2.0), (fitxer(A), 1.0))
 
     def test_al_negre_nomes_fos_a_negre(self):
         fos = self.fos
@@ -348,13 +405,16 @@ class ProvesFos(unittest.TestCase):
     def test_canvi_durant_el_fos_dentrada_no_fa_salts(self):
         fos = self.fos
         fos.actualitza(0.0, fitxer(B), 2.0)
-        fos.actualitza(1.0, fitxer(B), 2.0)           # B carregat a 0
-        _, nivell = fos.actualitza(1.5, fitxer(B), 2.0)
+        fos.actualitza(1.0, fitxer(B), 2.0)           # A a negre
+        fos.actualitza(1.1, fitxer(B), 2.0)           # B carregat a 0
+        fos.actualitza(1.2, fitxer(B), 2.0)           # B ja és a la pantalla: puja
+        _, nivell = fos.actualitza(1.7, fitxer(B), 2.0)
         self.assertAlmostEqual(nivell, 0.5)
         # Ara arriba C: baixa des de 0,5, no des d'1.
-        self.assertEqual(fos.actualitza(1.5, fitxer(FOTO), 2.0), (fitxer(B), 0.5))
-        self.assertEqual(fos.actualitza(1.75, fitxer(FOTO), 2.0), (fitxer(B), 0.25))
-        self.assertEqual(fos.actualitza(2.0, fitxer(FOTO), 2.0), (fitxer(FOTO), 0.0))
+        self.assertEqual(fos.actualitza(1.7, fitxer(FOTO), 2.0), (fitxer(B), 0.5))
+        self.assertEqual(fos.actualitza(1.95, fitxer(FOTO), 2.0), (fitxer(B), 0.25))
+        self.assertEqual(fos.actualitza(2.2, fitxer(FOTO), 2.0), (fitxer(B), 0.0))
+        self.assertEqual(fos.actualitza(2.3, fitxer(FOTO), 2.0), (fitxer(FOTO), 0.0))
 
     def test_tornar_al_visual_durant_el_fos_a_negre(self):
         fos = self.fos

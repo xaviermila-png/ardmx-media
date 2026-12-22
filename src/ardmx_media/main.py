@@ -52,6 +52,26 @@ def publicar_estat(dades, ruta=RUTA_ESTAT):
 # Canvi mínim de brillantor o volum (sobre 1) per enviar una ordre nova a l'mpv:
 # 1/1000 és més fi que un pas de DMX (1/255) i evita ordres repetides.
 PAS_NIVELL = 0.001
+# Durant un fos, la brillantor s'envia com a molt cada INTERVAL_FOS segons
+# (~30 passos/s): prou suau, i sense saturar l'mpv d'ordres.
+INTERVAL_FOS = 0.033
+# Bytes per lectura de la UART: a 250 kbaud, 512 bytes són ~20 ms, de manera que
+# el bucle (i el fos) es renova unes 45 vegades per segon.
+LECTURA_UART = 512
+
+
+def perdudes_pantalla(pantalla):
+    """Imatges perdudes per l'mpv de la pantalla en el fitxer actual (None si no respon)."""
+    try:
+        return int(pantalla.consulta("frame-drop-count", temps_maxim=0.2) or 0)
+    except Exception:
+        return None
+
+
+def nom_objectiu(objectiu):
+    if objectiu[0] == "fitxer":
+        return os.path.basename(objectiu[1])
+    return objectiu[0]
 
 
 def entrades_control(control, imatge, so):
@@ -96,7 +116,7 @@ def text_valor(valor):
 def lectura_segura(port_serie, obrir=obrir_port):
     """Llegeix sense deixar que una lectura temporal de la UART mati el servei."""
     try:
-        return port_serie, port_serie.read(1024)
+        return port_serie, port_serie.read(LECTURA_UART)
     except serial.SerialException as error:
         logging.warning("Lectura UART temporal: %s; intento reobrir el port", error)
         try:
@@ -267,7 +287,10 @@ def bucle(principal=None):
     fos_imatge = FosImatge()
     # Últims valors enviats a l'mpv (None = encara no s'han enviat).
     brillantor_enviada = None
+    t_brillantor = 0.0
     volum_enviat = None
+    # Mesura del fos d'imatge en curs (passos, espera i imatges perdudes), per al registre.
+    mesura_fos = None
     error_pantalla = None
     error_so = None
     error_efectes = None
@@ -406,7 +429,28 @@ def bucle(principal=None):
             if canvi_control:
                 durada = 0.0
                 entrada_so = entrada_so[:2] + (0.0,) + entrada_so[3:]
-            a_mostrar, factor = fos_imatge.actualitza(ara, objectiu, durada)
+            estat_fos_abans, aplicat_abans = fos_imatge.estat, fos_imatge.aplicat
+            llesta = fos_imatge.estat != "esperant" or pantalla.primera_imatge()
+            a_mostrar, factor = fos_imatge.actualitza(ara, objectiu, durada, llesta)
+            if estat_fos_abans == "quiet" and fos_imatge.estat != "quiet":
+                mesura_fos = {"t0": ara, "de": nom_objectiu(aplicat_abans), "passos": 0,
+                              "perdudes": 0, "ref": perdudes_pantalla(pantalla), "t_canvi": None,
+                              "espera": None}
+            if mesura_fos is not None and fos_imatge.aplicat != aplicat_abans:
+                # Canvi de fitxer: l'mpv torna a comptar les imatges perdudes des de 0.
+                valor = perdudes_pantalla(pantalla)
+                if valor is not None and mesura_fos["ref"] is not None:
+                    mesura_fos["perdudes"] += max(0, valor - mesura_fos["ref"])
+                mesura_fos["ref"] = 0
+                mesura_fos["t_canvi"] = ara
+            if mesura_fos is not None and estat_fos_abans == "esperant" \
+                    and fos_imatge.estat != "esperant" and mesura_fos["t_canvi"] is not None:
+                mesura_fos["espera"] = ara - mesura_fos["t_canvi"]
+                if fos_imatge.espera_esgotada:
+                    fos_imatge.espera_esgotada = False
+                    logging.warning("La pantalla no ha avisat de la primera imatge de %s en %.1f s: "
+                                    "començo el fos d'entrada igualment",
+                                    nom_objectiu(fos_imatge.aplicat), mesura_fos["espera"])
 
             # Efectes abans que la imatge: la imatge d'un efecte .mp4 depèn de si sona.
             try:
@@ -465,10 +509,15 @@ def bucle(principal=None):
             try:
                 # La brillantor s'envia abans de carregar el fitxer nou: si el fos
                 # és a 0, el fitxer no apareix de cop abans del fos d'entrada.
-                if brillantor_enviada is None or abs(brillantor - brillantor_enviada) >= PAS_NIVELL \
-                        or (brillantor != brillantor_enviada and brillantor in (0.0, 1.0)):
+                extrem = brillantor != brillantor_enviada and brillantor in (0.0, 1.0)
+                if brillantor_enviada is None or extrem or (
+                        abs(brillantor - brillantor_enviada) >= PAS_NIVELL
+                        and ara - t_brillantor >= INTERVAL_FOS):
                     pantalla.posar_brillantor(brillantor)
                     brillantor_enviada = brillantor
+                    t_brillantor = ara
+                    if mesura_fos is not None:
+                        mesura_fos["passos"] += 1
                 if volum_enviat is None or abs(volum - volum_enviat) >= PAS_NIVELL \
                         or (volum != volum_enviat and volum in (0.0, 1.0)):
                     pantalla.posar_volum(volum)
@@ -488,6 +537,19 @@ def bucle(principal=None):
                 if str(error) != error_pantalla:
                     logging.error("No s'ha pogut canviar la pantalla: %s", error)
                     error_pantalla = str(error)
+
+            if mesura_fos is not None and fos_imatge.estat == "quiet":
+                valor = perdudes_pantalla(pantalla)
+                if valor is not None and mesura_fos["ref"] is not None:
+                    mesura_fos["perdudes"] += max(0, valor - mesura_fos["ref"])
+                durada_real = ara - mesura_fos["t0"]
+                espera = mesura_fos["espera"]
+                logging.info("Fos d'imatge %s -> %s: %.2f s, %d passos de brillantor (%.1f/s), "
+                             "espera de la primera imatge %s, imatges perdudes %d",
+                             mesura_fos["de"], nom_objectiu(fos_imatge.aplicat), durada_real,
+                             mesura_fos["passos"], mesura_fos["passos"] / max(durada_real, 0.01),
+                             "-" if espera is None else f"{espera:.2f} s", mesura_fos["perdudes"])
+                mesura_fos = None
 
             try:
                 if capa_so.actualitza(ara, *entrada_so):

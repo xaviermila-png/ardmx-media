@@ -193,3 +193,41 @@ class ProvesSocolLent(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "ha sortit"):
             client._engegar_proces([sys.executable, "-c", "raise SystemExit(3)"])
         self.assertLess(time.monotonic() - inici, 3)
+
+
+class ProvesPrimeraImatge(unittest.TestCase):
+    """La pantalla sap quan el fitxer carregat ja mostra la primera imatge."""
+
+    def setUp(self):
+        from ardmx_media.reproductor import Pantalla
+        self.pantalla = Pantalla(ruta_socl="/inexistent/mpv.sock")
+        self.ordres = []
+        self.pantalla.ordre = lambda *args: self.ordres.append(args)
+
+    def esdeveniments(self, *noms):
+        dades = b"".join(b'{"event":"' + nom.encode() + b'"}\n' for nom in noms)
+        return self.pantalla._processa(dades)
+
+    def test_espera_fitxer_i_primera_imatge(self):
+        p = self.pantalla
+        p.mostrar_fitxer("/srv/ardmx-media/visual/01_a.mp4")
+        self.assertEqual(p.fase, "esperant_fitxer")
+        self.esdeveniments("playback-restart")      # del fitxer anterior (volta de bucle)
+        self.assertEqual(p.fase, "esperant_fitxer")
+        self.esdeveniments("file-loaded")
+        self.assertEqual(p.fase, "esperant_imatge")
+        self.esdeveniments("playback-restart")
+        self.assertEqual(p.fase, "llesta")
+
+    def test_linies_partides_i_respostes(self):
+        p = self.pantalla
+        p.mostrar_negra()
+        self.assertEqual(p._processa(b'{"event":"file-lo'), [])
+        respostes = p._processa(b'aded"}\n{"request_id":3,"data":1,"error":"success"}\n')
+        self.assertEqual(respostes, [{"request_id": 3, "data": 1, "error": "success"}])
+        self.assertEqual(p.fase, "esperant_imatge")
+
+    def test_activa_nomes_els_esdeveniments_necessaris(self):
+        self.pantalla._despres_de_connectar()
+        self.assertEqual(self.ordres, [("enable_event", "file-loaded"),
+                                       ("enable_event", "playback-restart")])

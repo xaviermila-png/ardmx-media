@@ -113,6 +113,7 @@ class ClientMpv:
         self.proc = None
         self.connexio = None
         self._peticio = 0
+        self._entrada = b""
 
     def _engegar_proces(self, arguments):
         self._llancar_proces(arguments)
@@ -156,7 +157,31 @@ class ClientMpv:
             raise
         # Els esdeveniments de mpv (un per volta de bucle, etc.) no es fan servir:
         # sense desactivar-los omplirien el sòcol perquè ningú no els llegeix.
+        self._entrada = b""
         self.ordre("disable_event", "all")
+        self._despres_de_connectar()
+
+    def _despres_de_connectar(self):
+        """Per a les subclasses que necessiten algun esdeveniment de l'mpv."""
+
+    def _esdeveniment(self, nom):
+        """Esdeveniment de l'mpv llegit del sòcol (només els que s'han activat)."""
+
+    def _processa(self, dades):
+        """Separa les línies rebudes; retorna les respostes i passa els esdeveniments."""
+        self._entrada += dades
+        respostes = []
+        while b"\n" in self._entrada:
+            linia, self._entrada = self._entrada.split(b"\n", 1)
+            try:
+                missatge = json.loads(linia)
+            except ValueError:
+                continue
+            if "event" in missatge:
+                self._esdeveniment(missatge["event"])
+            else:
+                respostes.append(missatge)
+        return respostes
 
     def viu(self):
         """Indica si el procés mpv continua en marxa."""
@@ -193,7 +218,6 @@ class ClientMpv:
                                "request_id": id_peticio}) + "\n"
         self.connexio.sendall(missatge.encode("utf-8"))
         limit = time.monotonic() + temps_maxim
-        pendent = b""
         while time.monotonic() < limit:
             self.connexio.settimeout(max(limit - time.monotonic(), 0.01))
             try:
@@ -204,13 +228,7 @@ class ClientMpv:
                 self.connexio.settimeout(None)
             if not dades:
                 raise ConnectionError("mpv ha tancat el sòcol IPC")
-            pendent += dades
-            while b"\n" in pendent:
-                linia, pendent = pendent.split(b"\n", 1)
-                try:
-                    resposta = json.loads(linia)
-                except ValueError:
-                    continue
+            for resposta in self._processa(dades):
                 if resposta.get("request_id") == id_peticio:
                     if resposta.get("error") != "success":
                         raise RuntimeError(f"mpv: {propietat}: {resposta.get('error')}")
@@ -218,7 +236,7 @@ class ClientMpv:
         raise TimeoutError(f"mpv no respon la propietat {propietat}")
 
     def _buida(self):
-        """Descarta les respostes pendents de mpv sense bloquejar."""
+        """Descarta les respostes pendents de mpv sense bloquejar (i en llegeix els esdeveniments)."""
         while True:
             try:
                 dades = self.connexio.recv(4096, socket.MSG_DONTWAIT)
@@ -226,6 +244,7 @@ class ClientMpv:
                 return
             if not dades:
                 raise ConnectionError("mpv ha tancat el sòcol IPC")
+            self._processa(dades)
 
     def aturar(self):
         if self.connexio is not None:
@@ -252,6 +271,30 @@ class Pantalla(ClientMpv):
         self.sortida_so = sortida_so
         self.ruta_negra = ruta_negra
         self.ruta_carta = ruta_carta
+        # Si el fitxer carregat ja és a la pantalla: «esperant_fitxer» després d'un
+        # loadfile, «esperant_imatge» quan l'mpv l'ha obert (file-loaded) i «llesta»
+        # quan en mostra la primera imatge (playback-restart).
+        self.fase = "llesta"
+
+    def _despres_de_connectar(self):
+        self.ordre("enable_event", "file-loaded")
+        self.ordre("enable_event", "playback-restart")
+
+    def _esdeveniment(self, nom):
+        if nom == "file-loaded" and self.fase == "esperant_fitxer":
+            self.fase = "esperant_imatge"
+        elif nom == "playback-restart" and self.fase == "esperant_imatge":
+            self.fase = "llesta"
+
+    def _carrega(self, *ordre):
+        self.fase = "esperant_fitxer"
+        self.ordre(*ordre)
+
+    def primera_imatge(self):
+        """True si l'últim fitxer carregat ja mostra la primera imatge."""
+        if self.connexio is not None and self.fase != "llesta":
+            self._buida()
+        return self.fase == "llesta"
 
     def generar_negra(self):
         os.makedirs(os.path.dirname(self.ruta_negra), exist_ok=True)
@@ -303,10 +346,10 @@ class Pantalla(ClientMpv):
                                            self.sortida_so))
 
     def mostrar_negra(self):
-        self.ordre("loadfile", self.ruta_negra, "replace")
+        self._carrega("loadfile", self.ruta_negra, "replace")
 
     def mostrar_carta(self):
-        self.ordre("loadfile", self.ruta_carta, "replace")
+        self._carrega("loadfile", self.ruta_carta, "replace")
 
     def mostrar_text(self, text):
         """Text gran al mig de la pantalla, per sobre de la imatge (identifica't)."""
@@ -319,7 +362,7 @@ class Pantalla(ClientMpv):
 
     def mostrar_fitxer(self, ruta):
         """Carrega un vídeo o una foto amb el bucle i la pausa del moment."""
-        self.ordre(*ordre_fitxer(ruta))
+        self._carrega(*ordre_fitxer(ruta))
 
     def carregar(self, ruta, bucle, pausa):
         """Carrega un fitxer des del principi: en bucle o un cop, i pausat o no.
@@ -373,7 +416,7 @@ class Pantalla(ClientMpv):
         self.posar_pausa(False)
         self.posar_bucle(bucle)
         opcions = "aid=no" + (f",start={inici:.2f}" if inici > 0.05 else "")
-        self.ordre(*ordre_fitxer(ruta, opcions))
+        self._carrega(*ordre_fitxer(ruta, opcions))
 
 
 def arguments_audio(ruta_socl, sortida_so="i2s", keep_open=True):

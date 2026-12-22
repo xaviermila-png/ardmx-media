@@ -129,31 +129,46 @@ class CapaImatge:
         self.ruta_en_stop = ruta_en_stop
 
 
+# Temps que el fos es queda en negre abans de carregar el fitxer nou: així el
+# negre arriba de debò a la pantalla abans que l'mpv canviï de fitxer.
+ESPERA_NEGRE = 0.1
+# Màxim que s'espera la primera imatge del fitxer nou abans de pujar igualment.
+ESPERA_MAXIMA = 3.0
+
+
 class FosImatge:
     """Fos a negre i d'entrada en canviar de visual (Base+3).
 
-    Amb una durada D > 0, un canvi de visual fa: fos a negre del visual actual
-    en D/2, canvi de fitxer, i fos d'entrada del nou en D/2. No hi ha fos
-    encadenat entre dos vídeos (la Zero 2W no en té prou potència).
+    Amb una durada D > 0, un canvi de visual fa:
 
-    - Del negre a un fitxer només hi ha fos d'entrada; d'un fitxer al negre,
-      només fos a negre.
+    1. fos a negre del visual actual en D/2;
+    2. negre ferm durant ESPERA_NEGRE;
+    3. canvi de fitxer, i espera en negre fins que la pantalla en mostra la
+       primera imatge (`llesta`), com a molt ESPERA_MAXIMA;
+    4. fos d'entrada del nou en D/2, comptat des que la imatge ja és a la pantalla.
+
+    No hi ha fos encadenat entre dos vídeos (la Zero 2W no en té prou potència).
+
+    - Del negre a un fitxer només hi ha l'espera i el fos d'entrada; d'un fitxer
+      al negre, només fos a negre.
     - La carta (sense DMX) i una durada 0 fan el canvi directe.
     - Si el visual torna a canviar durant el fos, continua des del nivell on
       era: no hi ha salts.
 
     `actualitza` retorna (objectiu que s'ha de mostrar, factor 0..1), on el
-    factor multiplica la brillantor i el volum del vídeo.
+    factor multiplica la brillantor i el volum del vídeo. `llesta` diu si el
+    fitxer que es mostra ara ja té la primera imatge a la pantalla.
     """
 
     def __init__(self):
         self.aplicat = ("carta", None)
-        self.estat = "quiet"   # quiet, baixant o pujant
+        self.estat = "quiet"   # quiet, baixant, negre, esperant o pujant
         self.factor = 1.0
         self._t0 = 0.0
         self._f0 = 1.0
+        self.espera_esgotada = False
 
-    def actualitza(self, ara, objectiu, durada):
+    def actualitza(self, ara, objectiu, durada, llesta=True):
         meitat = durada / 2
         if objectiu[0] == "carta" or self.aplicat[0] == "carta" or meitat <= 0:
             # Sense DMX, en tornar-hi o sense fos: canvi directe.
@@ -165,14 +180,28 @@ class FosImatge:
         if self.estat == "quiet":
             if objectiu != self.aplicat:
                 if self.aplicat[0] == "negre":
-                    self.aplicat = objectiu
-                    self._comenca("pujant", ara, 0.0)
+                    self._espera(ara, objectiu)
                 else:
                     self._comenca("baixant", ara, self.factor)
         elif self.estat == "baixant":
             if objectiu == self.aplicat:
                 # Torna al visual que s'estava apagant: puja des d'on era.
                 self._comenca("pujant", ara, self._nivell(ara, meitat))
+        elif self.estat == "negre":
+            if objectiu == self.aplicat:
+                # Torna al visual que s'acabava d'apagar (encara carregat).
+                self._comenca("pujant", ara, 0.0)
+            elif ara - self._t0 >= ESPERA_NEGRE - 1e-6:
+                self._espera(ara, objectiu)
+        elif self.estat == "esperant":
+            if objectiu != self.aplicat:
+                # Un altre visual mentre s'esperava: es carrega el nou.
+                self._espera(ara, objectiu)
+            elif llesta:
+                self._comenca("pujant", ara, 0.0)
+            elif ara - self._t0 >= ESPERA_MAXIMA - 1e-6:
+                self.espera_esgotada = True
+                self._comenca("pujant", ara, 0.0)
         elif self.estat == "pujant":
             if objectiu != self.aplicat:
                 self._comenca("baixant", ara, self._nivell(ara, meitat))
@@ -181,16 +210,25 @@ class FosImatge:
 
         if self.estat == "baixant" and self.factor <= 0:
             self.factor = 0.0
-            self.aplicat = objectiu
             if objectiu[0] == "negre":
                 # Del fitxer al negre: no cal fos d'entrada.
+                self.aplicat = objectiu
                 self.estat = "quiet"
             else:
-                self._comenca("pujant", ara, 0.0)
+                self._comenca("negre", ara, 0.0)
         elif self.estat == "pujant" and self.factor >= 1:
             self.factor = 1.0
             self.estat = "quiet"
         return self.aplicat, self.factor
+
+    def _espera(self, ara, objectiu):
+        """Canvia de fitxer amb la pantalla a negre i n'espera la primera imatge."""
+        self.aplicat = objectiu
+        self.factor = 0.0
+        if objectiu[0] == "negre":
+            self.estat = "quiet"
+        else:
+            self._comenca("esperant", ara, 0.0)
 
     def _comenca(self, estat, ara, nivell):
         self.estat = estat
@@ -200,6 +238,8 @@ class FosImatge:
     def _nivell(self, ara, meitat):
         if self.estat == "quiet":
             return self.factor
+        if self.estat in ("negre", "esperant"):
+            return 0.0
         pas = (ara - self._t0) / meitat if meitat > 0 else 1.0
         if self.estat == "baixant":
             return max(0.0, self._f0 - pas)
