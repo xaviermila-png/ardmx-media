@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""Mesura de pitjor cas: memòria disponible, CPU de kswapd0, imatges perdudes de l'mpv
-i, per a cada fos d'imatge, els passos de brillantor per segon i les imatges perdudes.
+"""Mesura de pitjor cas: memòria disponible, CPU de kswapd0 i imatges perdudes de l'mpv.
 
 Ús: sudo python3 pitjor_cas.py SEGONS
-La memòria es mostreja cada 0,5 s; la brillantor (contrast) i les imatges perdudes, cada 20 ms.
-Un fos és un tram en què el contrast no és 0 (s'hi inclou el negre del mig). Les estadístiques de l'mpv es reinicien en cada fitxer nou:
+Mostreja cada 0,5 s (mostrejar l'mpv més sovint li fa perdre imatges: 20 ms en feia perdre ~1/s). Els fosos els mesura el servei mateix (registre: «Fos d'imatge ...»). Les estadístiques de l'mpv es reinicien en cada fitxer nou:
 quan un comptador baixa, se suma el valor nou sencer.
 """
 import json
@@ -93,43 +91,9 @@ def main():
     t0 = time.monotonic()
     t_prev = t0
     seguent_informe = t0 + 30
-    fosos = []
-    fos = None
-    seguent_mem = t0
     while time.monotonic() - t0 < segons:
-        time.sleep(0.02)
+        time.sleep(0.5)
         ara = time.monotonic()
-        try:
-            contrast = mpv.consulta("contrast")
-            perdudes = mpv.consulta("frame-drop-count") or 0
-            nom = mpv.consulta("filename")
-        except (OSError, ValueError):
-            mpv = Mpv()
-            continue
-        if fos is None and contrast not in (0, 0.0, None):
-            fos = {"t0": ara, "valors": [contrast], "canvis": 0, "perdudes": 0, "ant": perdudes,
-                   "fitxers": [nom], "temps_negre": 0.0, "t_prev": ara}
-        elif fos is not None:
-            if contrast != fos["valors"][-1]:
-                fos["canvis"] += 1
-                fos["valors"].append(contrast)
-            if contrast is not None and contrast <= -99.5:
-                fos["temps_negre"] += ara - fos["t_prev"]
-            fos["t_prev"] = ara
-            fos["perdudes"] += perdudes - fos["ant"] if perdudes >= fos["ant"] else perdudes
-            fos["ant"] = perdudes
-            if nom != fos["fitxers"][-1]:
-                fos["fitxers"].append(nom)
-            if contrast in (0, 0.0):
-                durada = ara - fos["t0"]
-                fosos.append(fos)
-                print(f"{fos['t0'] - t0:6.1f} s  fos {' -> '.join(map(str, fos['fitxers']))}: {durada:.2f} s, "
-                      f"{fos['canvis']} passos ({fos['canvis'] / durada:.1f}/s), negre {fos['temps_negre']:.2f} s, "
-                      f"perdudes {fos['perdudes']}", flush=True)
-                fos = None
-        if ara < seguent_mem:
-            continue
-        seguent_mem = ara + 0.5
         m = mem()
         min_disp = min(min_disp, m["MemAvailable"])
         min_lliure = min(min_lliure, m["MemFree"])
@@ -141,7 +105,7 @@ def main():
         suma_kswapd += cpu
         mostres += 1
         try:
-            nou_fitxer = nom
+            nou_fitxer = mpv.consulta("filename")
             for p in PROPIETATS:
                 valor = mpv.consulta(p) or 0
                 total[p] += valor - anterior[p] if valor >= anterior[p] else valor
@@ -158,10 +122,6 @@ def main():
                   f"perdudes {total['frame-drop-count']} (desc. {total['decoder-frame-drop-count']}, "
                   f"endarrerides {total['vo-delayed-frame-count']})", flush=True)
             seguent_informe += 30
-    if fosos:
-        passos = [f["canvis"] / max(f["valors"] and (f["t_prev"] - f["t0"]), 0.01) for f in fosos]
-        print(f"fosos {len(fosos)}: passos/s mín. {min(passos):.1f}, mitjana {sum(passos) / len(passos):.1f}; "
-              f"imatges perdudes en fosos {sum(f['perdudes'] for f in fosos)}")
     v1 = vmstat()
     durada = time.monotonic() - t0
     print("--- resum")
