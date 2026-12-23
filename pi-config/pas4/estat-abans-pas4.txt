@@ -1,0 +1,17 @@
+NEXT                            LEFT LAST                           PASSED UNIT                         ACTIVATES
+Wed 2026-12-23 19:27:42 CET 2h 14min -                                   - rpi-zram-writeback.timer     rpi-zram-writeback.service
+Wed 2026-12-23 21:08:14 CET 3h 55min Wed 2026-12-23 17:01:07 CET 11min ago apt-daily.timer              apt-daily.service
+Thu 2026-12-24 00:00:00 CET       6h Wed 2026-12-23 00:03:13 CET         - dpkg-db-backup.timer         dpkg-db-backup.service
+Thu 2026-12-24 00:11:24 CET       6h Wed 2026-12-23 00:35:45 CET         - logrotate.timer              logrotate.service
+Thu 2026-12-24 03:37:19 CET      10h Wed 2026-12-23 16:51:53 CET 20min ago man-db.timer                 man-db.service
+Thu 2026-12-24 06:10:47 CET      12h Wed 2026-12-23 16:55:46 CET 17min ago apt-daily-upgrade.timer      apt-daily-upgrade.service
+Thu 2026-12-24 16:42:53 CET      23h Wed 2026-12-23 16:42:53 CET 29min ago systemd-tmpfiles-clean.timer systemd-tmpfiles-clean.service
+Sun 2026-12-27 03:10:56 CET   3 days Sun 2026-12-20 03:10:51 CET         - e2scrub_all.timer            e2scrub_all.service
+Mon 2026-12-28 00:56:09 CET   4 days Mon 2026-12-21 00:22:50 CET         - fstrim.timer                 fstrim.service
+
+9 timers listed.
+               total        used        free      shared  buff/cache   available
+Mem:             415         278         100           0          88         136
+Swap:            414         231         183
+Filename				Type		Size		Used		Priority
+/dev/zram0                              partition	424956		237056		100

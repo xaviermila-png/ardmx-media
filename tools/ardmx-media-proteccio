@@ -1,16 +1,24 @@
 #!/bin/bash
-# Protecció de només lectura del sistema (overlay de raspi-config).
+# Protecció de només lectura del sistema (overlayroot).
 #
-#   ardmx-media-proteccio estat       diu si està activa ara i a la propera arrencada
+#   ardmx-media-proteccio estat           diu si està activa ara i a la propera arrencada
 #   sudo ardmx-media-proteccio activa     l'activa a partir de la propera arrencada
 #   sudo ardmx-media-proteccio desactiva  la desactiva a partir de la propera arrencada
 #
-# Només canvia "overlayroot=tmpfs" a /boot/firmware/cmdline.txt (via raspi-config),
-# amb còpia de seguretat prèvia. No reinicia: el canvi s'aplica en reiniciar.
+# Amb la protecció activa, l'arrel (/) és a la memòria: el que s'hi escriu es perd en
+# reiniciar. "recurse=0" deixa la partició de dades (/data, i /srv/ardmx-media i
+# /etc/ardmx-media, que hi apunten) d'escriptura. La partició d'arrencada es munta
+# de només lectura (fstab); aquesta eina la remunta d'escriptura només mentre canvia
+# cmdline.txt. Abans de cada canvi en deixa còpia. No reinicia.
+#
+# Desfer-ho sense SSH: treure la targeta i, des del PC, esborrar
+# "overlayroot=tmpfs:recurse=0 " de l'inici de cmdline.txt (partició bootfs), o
+# copiar-hi cmdline.txt.ardmx-backup-before-proteccio.
 set -euo pipefail
 
 CMDLINE=/boot/firmware/cmdline.txt
 COPIA=/boot/firmware/cmdline.txt.ardmx-backup-before-proteccio
+OPCIO="overlayroot=tmpfs:recurse=0"
 
 ara() { grep -q "overlayroot=tmpfs" /proc/cmdline && echo activa || echo inactiva; }
 propera() { grep -q "overlayroot=tmpfs" "$CMDLINE" && echo activa || echo inactiva; }
@@ -22,8 +30,37 @@ cal_root() {
     fi
 }
 
-copia() {
+# Canvia cmdline.txt amb la partició d'arrencada d'escriptura i la torna a deixar com era.
+canvia_cmdline() {
+    local era_ro=no
+    if findmnt -n -o OPTIONS /boot/firmware | grep -qE '(^|,)ro(,|$)'; then
+        era_ro=yes
+        mount -o remount,rw /boot/firmware
+    fi
     cp -a "$CMDLINE" "$COPIA"
+    sed -i -E "1 s/(^| )overlayroot=[^ ]*//g; 1 s/^ +//" "$CMDLINE"
+    if [ "$1" = activa ]; then
+        sed -i "1 s/^/$OPCIO /" "$CMDLINE"
+    fi
+    sync
+    [ "$(wc -l < "$CMDLINE")" -le 1 ] || echo "Atenció: cmdline.txt té més d'una línia." >&2
+    if [ "$era_ro" = yes ]; then
+        mount -o remount,ro /boot/firmware || echo "No he pogut tornar a deixar /boot/firmware de només lectura." >&2
+    fi
+}
+
+# La partició d'arrencada de només lectura (fstab). Només es pot canviar sense protecció:
+# amb la protecció activa, /etc/fstab és a la memòria.
+arrencada_ro() {
+    if grep -qE '^[^#].*[[:space:]]/boot/firmware[[:space:]].*(defaults,ro|,ro[, ]|[[:space:]]ro[, ])' /etc/fstab; then
+        return
+    fi
+    if [ "$(ara)" = activa ]; then
+        echo "Protecció activa: no puc canviar /etc/fstab (la partició d'arrencada es queda com és)." >&2
+        return
+    fi
+    cp -a /etc/fstab /etc/fstab.ardmx-backup-before-proteccio
+    sed -i -E 's#^([^#].*[[:space:]]/boot/firmware[[:space:]]+vfat[[:space:]]+)defaults#\1defaults,ro#' /etc/fstab
     sync
 }
 
@@ -34,12 +71,15 @@ case "${1:-estat}" in
         ;;
     activa)
         cal_root
-        if [ "$(propera)" = activa ]; then
+        if ! dpkg-query -W -f='${db:Status-Abbrev}' overlayroot 2>/dev/null | grep -q '^ii'; then
+            echo "Falta el paquet overlayroot (l'instal·la install.sh)." >&2
+            exit 1
+        fi
+        arrencada_ro
+        if grep -q "$OPCIO" "$CMDLINE"; then
             echo "Ja està configurada com a activa."
         else
-            copia
-            raspi-config nonint enable_overlayfs
-            sync
+            canvia_cmdline activa
         fi
         echo "propera arrencada: $(propera) (cal reiniciar)"
         ;;
@@ -48,9 +88,7 @@ case "${1:-estat}" in
         if [ "$(propera)" = inactiva ]; then
             echo "Ja està configurada com a inactiva."
         else
-            copia
-            raspi-config nonint disable_overlayfs
-            sync
+            canvia_cmdline desactiva
         fi
         echo "propera arrencada: $(propera) (cal reiniciar)"
         ;;

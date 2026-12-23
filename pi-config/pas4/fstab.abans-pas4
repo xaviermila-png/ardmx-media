@@ -1,0 +1,7 @@
+proc            /proc           proc    defaults          0       0
+PARTUUID=315f8664-01  /boot/firmware  vfat    defaults          0       2
+PARTUUID=315f8664-02  /               ext4    defaults,noatime  0       1
+# Pas 9: partició de dades i rutes de sempre (bind)
+PARTUUID=315f8664-03  /data  ext4  defaults,noatime,nofail,x-systemd.device-timeout=10s  0  2
+/data/ardmx-media/continguts  /srv/ardmx-media  none  bind,nofail,x-systemd.requires-mounts-for=/data  0  0
+/data/ardmx-media/config      /etc/ardmx-media  none  bind,nofail,x-systemd.requires-mounts-for=/data  0  0
