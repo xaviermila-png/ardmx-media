@@ -52,12 +52,14 @@ def publicar_estat(dades, ruta=RUTA_ESTAT):
 # Canvi mínim de brillantor o volum (sobre 1) per enviar una ordre nova a l'mpv:
 # 1/1000 és més fi que un pas de DMX (1/255) i evita ordres repetides.
 PAS_NIVELL = 0.001
-# Durant un fos, la brillantor s'envia com a molt cada INTERVAL_FOS segons
-# (~30 passos/s): prou suau, i sense saturar l'mpv d'ordres.
-INTERVAL_FOS = 0.033
-# Bytes per lectura de la UART: a 250 kbaud, 512 bytes són ~20 ms, de manera que
-# el bucle (i el fos) es renova unes 45 vegades per segon.
-LECTURA_UART = 512
+# Durant un fos, la brillantor s'envia com a molt cada INTERVAL_FOS segons: amb
+# voltes de ~16,5 ms, s'envia una volta sí i una no (~30 passos/s). Prou suau, i
+# sense saturar l'mpv d'ordres. (Amb voltes de 22 ms i 33 ms d'interval només
+# s'enviava cada 44 ms: ~20 passos/s.)
+INTERVAL_FOS = 0.03
+# Bytes per lectura de la UART: a 250 kbaud (amb les marques de PARMRK), 384
+# bytes són ~16,5 ms, de manera que el bucle es renova unes 60 vegades per segon.
+LECTURA_UART = 384
 
 
 def perdudes_pantalla(pantalla):

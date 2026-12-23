@@ -48,10 +48,24 @@ def obrir_port(port=PORT):
     return port_serie
 
 
+# Trames seguides de la mateixa llargada per acceptar-la com a habitual.
+REPETICIONS_LLARGADA = 3
+
+
 class LectorDMX:
-    """Descodifica bytes marcats per Linux en trames DMX completes."""
+    """Descodifica bytes marcats per Linux en trames DMX completes.
+
+    Quan la UART perd bytes (overrun), la trama arriba més curta i els canals
+    es corren de lloc. Per això, un cop coneguda la llargada habitual (la de
+    REPETICIONS_LLARGADA trames seguides), les trames més curtes es descarten.
+    Si la consola passa a enviar trames més curtes de debò, en poques trames
+    la llargada nova es fa habitual.
+    """
 
     def __init__(self):
+        self.llargada = None
+        self._candidata = None
+        self._repeticions = 0
         self.trama = bytearray()
         self.dins = False
         self.esc = 0
@@ -105,8 +119,11 @@ class LectorDMX:
                     if self.dins and len(self.trama) > 1:
                         self.ultim_start = self.trama[0]
                         if self.trama[0] == 0x00:
-                            sortida.append(bytes(self.trama))
-                            self.n_trames += 1
+                            if self._llargada_bona(len(self.trama)):
+                                sortida.append(bytes(self.trama))
+                                self.n_trames += 1
+                            else:
+                                self.n_descartades += 1
                         else:
                             self.n_descartades += 1
                     self.trama = bytearray()
@@ -122,6 +139,24 @@ class LectorDMX:
 
             self._afegeix(byte)
         return sortida
+
+    def _llargada_bona(self, llargada):
+        """Aprèn la llargada habitual i diu si una trama d'aquesta llargada es pot fer servir."""
+        if llargada == self.llargada:
+            self._candidata = None
+            self._repeticions = 0
+            return True
+        if llargada == self._candidata:
+            self._repeticions += 1
+        else:
+            self._candidata = llargada
+            self._repeticions = 1
+        if self._repeticions >= REPETICIONS_LLARGADA:
+            self.llargada = llargada
+            self._candidata = None
+            self._repeticions = 0
+            return True
+        return self.llargada is None or llargada > self.llargada
 
     def _afegeix(self, byte):
         if self.dins:
