@@ -169,6 +169,13 @@ Proves reals al llapis: les fa l'usuari. Per indicació seva, no s'executa cap p
 - **Pas 4 en curs (23/12/2026, `f0809e1`).** Còpies: `/boot/firmware/{cmdline.txt,initramfs8,initramfs_2712}.ardmx-backup-before-pas4`, `/etc/fstab.ardmx-backup-before-pas4`, `/etc/rpi/swap.conf.ardmx-backup-before-pas4` i `pi-config/pas4/`.
   - Fet: `overlayroot` instal·lat (initramfs regenerat: 12,4 MB, abans 16,5 MB, porta `scripts/init-bottom/overlayroot`); `Mechanism=zram` (`/var/swap` esborrat sol en arrencar, sense temporitzador de writeback); registre en memòria limitat a 16 MB; temporitzadors `apt-daily`, `apt-daily-upgrade` i `man-db` desactivats; `/boot/firmware` `ro` a `fstab`; `overlayroot=tmpfs:recurse=0` a `cmdline.txt`. Arrenca bé: `/` és `overlay` (inferior `mmcblk0p2` `ro`, superior `tmpfs`), `/data`, `/srv/ardmx-media` i `/etc/ardmx-media` `rw`, `/boot/firmware` `ro`. Un fitxer creat a `/etc` queda a la memòria (pendent de comprovar que desapareix en reiniciar).
   - **Pitjor cas amb la protecció (5 min): memòria disponible mínima 27 MB** (sense protecció, en mesures anteriors: 70, 52, 31 amb temps real, 66). Aturat aquí per la condició de l'usuari (< 50 MB). La part superior de l'`overlay` només ocupa 1,5 MB; la resta de xifres: intercanvi màxim 139 MB, 63 fallades majors/s, 668 imatges perdudes, fosos de 4,4–4,7 s amb ~23 passos/s, 8 overruns, temperatura màxima 55,8 °C, `throttled=0x0`. Entre fosos, disponible ~80 MB.
+- **Proves de memòria amb la protecció activa (23/12/2026), totes temporals:**
+  - 15 min tal com està (`vm.swappiness=60`): mínim **20 MB**, 1833 imatges perdudes.
+  - 15 min amb `vm.swappiness=180`: mínim 22 MB, 1966 perdudes. No ajuda; tornat a 60.
+  - A, 10 min amb `MALLOC_ARENA_MAX=2` (l'`mpv` de la pantalla tenia 5 arenes de malloc d'11–13 MB): mínim **31 MB**, 1327 perdudes (968 en fosos), intercanvi molt menor (2,5 fallades majors/s).
+  - B, 10 min amb `--vd-lavc-threads=3`: mínim 38 MB, però 1515 perdudes, 853 fora dels fosos (vídeo amb salts). Descartat.
+  - Cap no arriba als 50 MB. Desfet tot: el servei torna a la configuració desplegada. Cap OOM al registre.
+  - CMA: 256 MB reservats (reutilitzables per pàgines movibles), 74 MB lliures amb el vídeo en marxa.
 - Pla de la protecció de només lectura (explicat a l'usuari, pendent del seu «endavant»): només zram; `overlayroot=tmpfs:recurse=0` (sense `recurse=0`, `/data` també quedaria en memòria); `/boot/firmware` `ro` a `fstab`; registre en memòria (16 MB) o a `/data`, a decidir; proves i 20 talls de corrent.
 - Pla per al pas 4: `/etc/rpi/swap.conf` amb `[Main] Mechanism=zram` (només zram, sense fitxer ni temporitzador) i esborrar `/var/swap`, amb còpia de seguretat i permís abans.
 
