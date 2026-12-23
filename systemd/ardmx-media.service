@@ -14,6 +14,10 @@ StartLimitIntervalSec=0
 Type=simple
 WorkingDirectory=/opt/ardmx-media
 Environment=PYTHONPATH=/opt/ardmx-media/src
+# Com a molt 2 arenes de malloc per procés (també per als mpv, que l'hereten): l'mpv de la
+# pantalla en feia 5 d'11-13 MB (una per fil de descodificació). Mesurat el 23/12/2026 amb
+# la protecció activa: memòria disponible mínima de 20 a 31 MB, sense més imatges perdudes.
+Environment=MALLOC_ARENA_MAX=2
 # Estat en directe per a ardmx-media-monitor (llegible per tothom; a /run, no a la SD).
 # Sòcol de la capa d'ordres (ardmx-media-ctl): el sòcol és 0660, grup sudo.
 RuntimeDirectory=ardmx-media-estat ardmx-media-ctl

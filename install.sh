@@ -57,8 +57,9 @@ install -D -m 0644 sistema/swap-80-ardmx.conf /etc/rpi/swap.conf.d/80-ardmx.conf
 install -D -m 0644 sistema/journald-80-ardmx.conf /etc/systemd/journald.conf.d/80-ardmx.conf
 systemctl restart systemd-journald
 # Feines periòdiques que escriuen molt a l'arrel (amb la protecció, a la memòria):
-# actualitzacions automàtiques de l'apt i índex del manual. Les actualitzacions es fan a mà.
-systemctl disable --now apt-daily.timer apt-daily-upgrade.timer man-db.timer 2>/dev/null || true
+# actualitzacions automàtiques de l'apt, índex del manual i còpia diària de l'estat del dpkg
+# (/var/backups). Les actualitzacions es fan a mà.
+systemctl disable --now apt-daily.timer apt-daily-upgrade.timer man-db.timer dpkg-db-backup.timer 2>/dev/null || true
 # So pel DAC PCM5102A amb mescla (pas 6).
 install -D -m 0644 alsa/60-ardmx-media.conf /etc/alsa/conf.d/60-ardmx-media.conf
 # Les unitats ardmx-weston i ardmx-video es deixen instal·lades (rollback), però desactivades.
