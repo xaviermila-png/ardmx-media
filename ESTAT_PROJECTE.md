@@ -176,6 +176,10 @@ Proves reals al llapis: les fa l'usuari. Per indicació seva, no s'executa cap p
   - B, 10 min amb `--vd-lavc-threads=3`: mínim 38 MB, però 1515 perdudes, 853 fora dels fosos (vídeo amb salts). Descartat.
   - Cap no arriba als 50 MB. Desfet tot: el servei torna a la configuració desplegada. Cap OOM al registre.
   - CMA: 256 MB reservats (reutilitzables per pàgines movibles), 74 MB lliures amb el vídeo en marxa.
+- **Decisió de l'usuari (24/12/2026): opció 1 amb A.** `MALLOC_ARENA_MAX=2` a `ardmx-media.service` (l'hereten els `mpv`), registre a 8 MB i `dpkg-db-backup.timer` desactivat (`7f5faa9`).
+  - **On és la memòria:** amb 7 h de protecció, la capa superior de l'overlay feia 2,1 MB (còpies diàries del dpkg 1,3 MB, registres de `cloud-init`, fitxers del servei i de proves) i el registre 5 MB (80 % del servei: línia d'estat cada 10 s i una per fos). `cloud-init` s'executa a cada arrencada i escriu registres, però configura la xarxa: no s'ha tocat (Wi-Fi i SSH).
+  - **Comparació justa** (15 min just després de reiniciar, amb A): sense protecció mínim 35 MB; amb protecció 24 MB (overlay 1,8 MB, registre 1,6 MB, slab +1,5 MB). Imatges perdudes 2001 i 1989. Les mesures d'abans (66 i 20 MB) no eren comparables: d'una mesura a l'altra amb la mateixa configuració el mínim varia entre 20 i 38 MB.
+  - **Prova de 8 hores** en marxa des del 24/12/2026 a les 01:10 (`ardmx-prova-llarga.service`, eina `eines-proves/prova-llarga.sh`), resultat a `/data/ardmx-media/proves/prova-llarga.log`.
 - Pla de la protecció de només lectura (explicat a l'usuari, pendent del seu «endavant»): només zram; `overlayroot=tmpfs:recurse=0` (sense `recurse=0`, `/data` també quedaria en memòria); `/boot/firmware` `ro` a `fstab`; registre en memòria (16 MB) o a `/data`, a decidir; proves i 20 talls de corrent.
 - Pla per al pas 4: `/etc/rpi/swap.conf` amb `[Main] Mechanism=zram` (només zram, sense fitxer ni temporitzador) i esborrar `/var/swap`, amb còpia de seguretat i permís abans.
 
