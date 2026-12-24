@@ -88,3 +88,18 @@ class ProvesPantallaDesitjada(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProvesRegistreEstat(unittest.TestCase):
+    def test_primer_cop_registra(self):
+        from ardmx_media.main import cal_registrar_estat
+        self.assertTrue(cal_registrar_estat(("a",), None, 10.0, None))
+
+    def test_sense_canvis_nomes_cada_cinc_minuts(self):
+        from ardmx_media.main import cal_registrar_estat
+        self.assertFalse(cal_registrar_estat(("a",), ("a",), 299.0, 0.0))
+        self.assertTrue(cal_registrar_estat(("a",), ("a",), 300.0, 0.0))
+
+    def test_un_canvi_es_registra_de_seguida(self):
+        from ardmx_media.main import cal_registrar_estat
+        self.assertTrue(cal_registrar_estat(("b",), ("a",), 20.0, 10.0))

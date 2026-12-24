@@ -31,6 +31,15 @@ VOLUM_BIPS = 0.8
 INTERVAL_REENGEGADA = 5
 
 INTERVAL_ESTAT = 10
+# La línia d'estat va al registre (a la memòria) només quan canvia el que es veu o els
+# valors dels canals, o com a molt cada INTERVAL_REGISTRE segons (abans, cada 10 s:
+# ~1 MB de registre per hora).
+INTERVAL_REGISTRE = 300
+
+
+def cal_registrar_estat(clau, clau_anterior, ara, ultim_registre, interval=INTERVAL_REGISTRE):
+    """Diu si cal escriure la línia d'estat: si ha canviat la clau o ha passat l'interval."""
+    return clau != clau_anterior or ultim_registre is None or ara - ultim_registre >= interval
 # Estat en directe per a ardmx-media-monitor: a /run (memòria), mai a la SD.
 RUTA_ESTAT = "/run/ardmx-media-estat/estat.json"
 INTERVAL_PUBLICACIO = 0.25
@@ -282,6 +291,10 @@ def bucle(principal=None):
     anterior = None
     ult_publicacio = 0.0
     ultim_estat = time.monotonic()
+    ultim_registre = None
+    clau_registrada = None
+    errors_acumulats = 0
+    descartades_acumulades = 0
     ult_config = time.monotonic()
     ultima_trama = None
     ha_rebut_dmx = False
@@ -594,26 +607,34 @@ def bucle(principal=None):
                 dt = max(ara - ultim_estat, 0.001)
                 start = "-" if lector.ultim_start is None else f"0x{lector.ultim_start:02X}"
                 v = {nom: text_valor(valor) for nom, valor in estat_canals.resum().items()}
-                logging.info(
-                    "estat adreça=%d trames/s=%.1f errors=%d descartades=%d "
-                    "breaks/s=%.1f bytes/s=%.0f start=%s "
-                    "visual=%s mode=%s brillantor=%s volum_video=%s "
-                    "audio=%s mode_so=%s volum_so=%s "
-                    "efecte=%s mode_efecte=%s volum_efectes=%s pantalla=%s "
-                    "so=%s sonant=%s",
-                    base,
-                    lector.n_trames / dt,
-                    lector.n_errors,
-                    lector.n_descartades,
-                    lector.n_breaks / dt,
-                    lector.n_bytes / dt,
-                    start,
-                    v["visual"], v["mode_imatge"], v["brillantor"], v["volum_video"],
-                    v["audio"], v["mode_so"], v["volum_so"],
-                    v["efecte"], v["mode_efecte"], v["volum_efectes"],
-                    text_pantalla,
-                    capa_so.text(), capa_efectes.text(),
-                )
+                errors_acumulats += lector.n_errors
+                descartades_acumulades += lector.n_descartades
+                clau = (tuple(v.items()), text_pantalla, base)
+                if cal_registrar_estat(clau, clau_registrada, ara, ultim_registre):
+                    logging.info(
+                        "estat adreça=%d trames/s=%.1f errors=%d descartades=%d "
+                        "breaks/s=%.1f bytes/s=%.0f start=%s "
+                        "visual=%s mode=%s brillantor=%s volum_video=%s "
+                        "audio=%s mode_so=%s volum_so=%s "
+                        "efecte=%s mode_efecte=%s volum_efectes=%s pantalla=%s "
+                        "so=%s sonant=%s",
+                        base,
+                        lector.n_trames / dt,
+                        errors_acumulats,
+                        descartades_acumulades,
+                        lector.n_breaks / dt,
+                        lector.n_bytes / dt,
+                        start,
+                        v["visual"], v["mode_imatge"], v["brillantor"], v["volum_video"],
+                        v["audio"], v["mode_so"], v["volum_so"],
+                        v["efecte"], v["mode_efecte"], v["volum_efectes"],
+                        text_pantalla,
+                        capa_so.text(), capa_efectes.text(),
+                    )
+                    clau_registrada = clau
+                    ultim_registre = ara
+                    errors_acumulats = 0
+                    descartades_acumulades = 0
                 lector.reset_comptadors()
                 ultim_estat = ara
     finally:
